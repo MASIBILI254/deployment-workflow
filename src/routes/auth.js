@@ -1,6 +1,7 @@
 import express from 'express';
 import { generateToken, hashPassword, comparePassword, generateId } from '../utils/auth.js';
 import { getUserByEmail, createUser, updateUser } from '../utils/database.js';
+import e from 'express';
 
 const router = express.Router();
 
@@ -9,13 +10,16 @@ router.post('/login', async (req, res) => {
   const { email, password } = req.body;
 
   if (!email || !password) {
+  
     return res.status(400).json({ error: 'Email and password required' });
   }
-
+console.log("Login attempt for email:", email);
   const { data: user, error } = await getUserByEmail(email);
+  console.log("User data:", user, "Error:", error);
 
-  if (error || !user) {
-    return res.status(401).json({ error: 'Invalid credentials' });
+  if (!user) {
+    console.log('Login error:', error);
+    return res.status(401).json({ error: 'No user found with that email' });
   }
 
   const isPasswordValid = await comparePassword(password, user.password_hash);
@@ -84,7 +88,7 @@ router.post('/register', async (req, res) => {
     role: user.role,
     organizationId: user.organization_id,
   });
-  res.status(201).json({"user registered successfully": true});
+  res.status(201).json({"user registered successfully": token});
 });
 
 // Logout (client-side, but endpoint for audit logging)

@@ -15,7 +15,7 @@ export const getUserByEmail = async (email) => {
     .from('users')
     .select('*')
     .eq('email', email)
-    .single();
+    .maybeSingle();
   return { data, error };
 };
 

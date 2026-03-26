@@ -33,7 +33,7 @@ router.get('/:id', authenticateToken, async (req, res) => {
 });
 
 // Create organization (Super Admin only)
-router.post('/', authenticateToken, authorize('super_admin'), async (req, res) => {
+router.post('/add', authenticateToken, authorize('super_admin'), async (req, res) => {
   const { name, slug, tier = 'basic' } = req.body;
 
   if (!name || !slug) {
