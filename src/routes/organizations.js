@@ -39,7 +39,6 @@ router.post('/add', authenticateToken, authorize('super_admin'), async (req, res
   if (!name || !slug) {
     return res.status(400).json({ error: 'Name and slug required' });
   }
-
   const orgId = generateId('org');
   const { data: organization, error } = await createOrganization({
     id: orgId,

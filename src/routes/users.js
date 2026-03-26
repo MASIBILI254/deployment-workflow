@@ -47,7 +47,6 @@ router.put('/:id', authenticateToken, async (req, res) => {
   const { data: user, error } = await updateUser(id, updates);
 
   if (error) {
-    console.log('Error updating user:', error);
     return res.status(500).json({ error: 'Failed to update user' });
   }
 
@@ -55,7 +54,7 @@ router.put('/:id', authenticateToken, async (req, res) => {
     return res.status(404).json({ error: 'User not found' });
   }
 
-  res.json({message: 'User updated successfully'});
+  res.json({message: 'User updated successfully', user});
 });
 
 // Get user by ID

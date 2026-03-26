@@ -13,12 +13,9 @@ router.post('/login', async (req, res) => {
   
     return res.status(400).json({ error: 'Email and password required' });
   }
-console.log("Login attempt for email:", email);
   const { data: user, error } = await getUserByEmail(email);
-  console.log("User data:", user, "Error:", error);
 
-  if (!user) {
-    console.log('Login error:', error);
+  if (!user|| error) {
     return res.status(401).json({ error: 'No user found with that email' });
   }
 
