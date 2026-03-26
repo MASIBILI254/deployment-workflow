@@ -26,23 +26,36 @@ router.get('/me', authenticateToken, async (req, res) => {
 // Update user profile
 router.put('/:id', authenticateToken, async (req, res) => {
   const { id } = req.params;
-  const { name, avatar } = req.body;
+  const {fullName,email,role,avatar}=req.body;
+
 
   if (req.user.id !== id && req.user.role !== 'super_admin') {
     return res.status(403).json({ error: 'Unauthorized' });
   }
 
   const updates = {};
-  if (name) updates.name = name;
-  if (avatar) updates.avatar = avatar;
+
+    if (fullName !== undefined) updates.name = fullName; 
+    if (email !== undefined) updates.email = email;
+    if (role !== undefined) updates.role = role;
+    if (avatar !== undefined) updates.avatar = avatar;
+
+  if (Object.keys(updates).length === 0) {
+    return res.status(400).json({ error: 'No fields provided to update' });
+  }
 
   const { data: user, error } = await updateUser(id, updates);
 
   if (error) {
+    console.log('Error updating user:', error);
     return res.status(500).json({ error: 'Failed to update user' });
   }
 
-  res.json(user);
+  if (!user) {
+    return res.status(404).json({ error: 'User not found' });
+  }
+
+  res.json({message: 'User updated successfully'});
 });
 
 // Get user by ID

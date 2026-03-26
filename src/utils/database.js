@@ -34,7 +34,7 @@ export const updateUser = async (id, updates) => {
     .update(updates)
     .eq('id', id)
     .select()
-    .single();
+    .maybeSingle();
   return { data, error };
 };
 

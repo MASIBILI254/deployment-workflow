@@ -1,12 +1,11 @@
 import express from 'express';
 import { authenticateToken } from '../middleware/auth.js';
-import { verifyToken } from '../utils/auth.js';
 import { getNotifications, createNotification, updateNotification } from '../utils/database.js';
 
 const router = express.Router();
 
 // Get notifications for current user
-router.get('/', authenticateToken,verifyToken, async (req, res) => {
+router.get('/', authenticateToken, async (req, res) => {
   const { data: notifications, error } = await getNotifications(req.user.id);
   //check if theres token
     if (!req.headers.authorization) {

@@ -1,5 +1,5 @@
 import express from 'express';
-import { generateToken, hashPassword, comparePassword, generateId,verifyToken } from '../utils/auth.js';
+import { generateToken, hashPassword, comparePassword, generateId } from '../utils/auth.js';
 import { getUserByEmail, createUser, updateUser } from '../utils/database.js';
 
 const router = express.Router();
@@ -84,7 +84,6 @@ router.post('/register', async (req, res) => {
     role: user.role,
     organizationId: user.organization_id,
   });
-verifyToken(token);
   res.status(201).json({"user registered successfully": true});
 });
 

@@ -7,13 +7,7 @@ export const generateToken = (user) => {
     expiresIn: process.env.JWT_EXPIRE || '1d',
   });
 };
-export const verifyToken = (token) => {
-  try {
-    return jwt.verify(token, process.env.JWT_SECRET);
-    } catch (err) {
-    return null;
-  }
-    }
+
 export const hashPassword = async (password) => {
   return bcrypt.hash(password, 10);
 };

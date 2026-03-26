@@ -34,11 +34,6 @@ app.use(cors({
   credentials: true,
 }));
 
-// Health check
-app.get('/api/health', (req, res) => {
-  res.json({ status: 'OK', timestamp: new Date().toISOString() });
-});
-
 // API Routes
 
 app.use('/auth', authRoutes);
@@ -56,12 +51,11 @@ app.use('/api/notifications', notificationsRoutes);
 app.use('/api/billing', billingRoutes);
 app.use('/api/settings', settingsRoutes);
 
-// 404 handler
 app.use((req, res) => {
   res.status(404).json({ error: 'Route not found' });
 });
 
-// Error handler (must be last)
+
 app.use(errorHandler);
 
 app.listen(PORT, () => {
