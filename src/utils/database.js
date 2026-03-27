@@ -83,7 +83,7 @@ export const getBranches = async (orgId) => {
   const { data, error } = await supabase
     .from('branches')
     .select('*')
-    .eq('organizationId', orgId);
+    .eq('organization_id', orgId);
   return { data, error };
 };
 
@@ -114,6 +114,15 @@ export const updateBranch = async (id, updates) => {
     .single();
   return { data, error };
 };
+//delete branch
+export const deleteBranch = async (id) => {
+  const { data, error } = await supabase
+    .from('branches')
+    .delete()
+    .eq('id', id);
+  return { data, error };
+};
+
 
 // Staff
 export const getStaff = async (filters = {}) => {

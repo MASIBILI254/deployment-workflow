@@ -1,12 +1,12 @@
 import express from 'express';
 import { authenticateToken, authorize } from '../middleware/auth.js';
 import { generateId } from '../utils/auth.js';
-import { getBranches, getBranchById, createBranch, updateBranch } from '../utils/database.js';
+import { getBranches, getBranchById, createBranch, updateBranch,deleteBranch } from '../utils/database.js';
 
 const router = express.Router();
 
 // Get branches for organization
-router.get('/', authenticateToken, async (req, res) => {
+router.get('/organization-branches', authenticateToken, async (req, res) => {
   const { organizationId } = req.query;
 
   if (!organizationId && req.user.role !== 'super_admin') {
@@ -18,6 +18,7 @@ router.get('/', authenticateToken, async (req, res) => {
   const { data: branches, error } = await getBranches(orgId);
 
   if (error) {
+    console.log('Error fetching branches:', error);
     return res.status(500).json({ error: 'Failed to fetch branches' });
   }
 
@@ -25,7 +26,7 @@ router.get('/', authenticateToken, async (req, res) => {
 });
 
 // Get branch by ID
-router.get('/:id', authenticateToken, async (req, res) => {
+router.get('/get-branch/:id', authenticateToken, async (req, res) => {
   const { data: branch, error } = await getBranchById(req.params.id);
 
   if (error || !branch) {
@@ -40,7 +41,7 @@ router.get('/:id', authenticateToken, async (req, res) => {
 });
 
 // Create branch
-router.post('/', authenticateToken, authorize('super_admin', 'org_admin'), async (req, res) => {
+router.post('/add-branch', authenticateToken, authorize('super_admin', 'org_admin'), async (req, res) => {
   const { name, location, organizationId } = req.body;
 
   if (!name || !location) {
@@ -71,7 +72,7 @@ router.post('/', authenticateToken, authorize('super_admin', 'org_admin'), async
 });
 
 // Update branch
-router.put('/:id', authenticateToken, authorize('super_admin', 'org_admin'), async (req, res) => {
+router.put('/update-branch/:id', authenticateToken, authorize('super_admin', 'org_admin'), async (req, res) => {
   const { id } = req.params;
   const { name, location, status } = req.body;
 
@@ -97,6 +98,17 @@ router.put('/:id', authenticateToken, authorize('super_admin', 'org_admin'), asy
   }
 
   res.json(branch);
+});
+// Delete branch
+router.delete('/delete-branch/:id', authenticateToken, authorize('super_admin', 'org_admin'), async (req, res) => {
+  const { id } = req.params;
+  const { data, error } = await deleteBranch(id);
+
+  if (error) {
+    return res.status(500).json({ error: 'Failed to delete branch' });
+  }
+
+  res.json({ message: 'Branch deleted successfully' });
 });
 
 export default router;

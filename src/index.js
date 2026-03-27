@@ -39,7 +39,7 @@ app.use(cors({
 app.use('/auth', authRoutes);
 app.use('/users', userRoutes);
 app.use('/organizations', organizationRoutes);
-app.use('/api/branches', branchRoutes);
+app.use('/branches', branchRoutes);
 app.use('/api/staff', staffRoutes);
 app.use('/api/devices', deviceRoutes);
 app.use('/api/queue', queueRoutes);
