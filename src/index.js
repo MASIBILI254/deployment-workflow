@@ -40,7 +40,7 @@ app.use('/auth', authRoutes);
 app.use('/users', userRoutes);
 app.use('/organizations', organizationRoutes);
 app.use('/branches', branchRoutes);
-app.use('/api/staff', staffRoutes);
+app.use('/staff', staffRoutes);
 app.use('/api/devices', deviceRoutes);
 app.use('/api/queue', queueRoutes);
 app.use('/api/services', servicesRoutes);

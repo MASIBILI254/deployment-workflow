@@ -45,7 +45,7 @@ router.get('/:id', authenticateToken, async (req, res) => {
 });
 
 // Create staff
-router.post('/', authenticateToken, authorize('super_admin', 'org_admin'), async (req, res) => {
+router.post('/add', authenticateToken, authorize('super_admin', 'org_admin'), async (req, res) => {
   const { name, email, role, organizationId, branchId } = req.body;
 
   if (!name || !email || !role) {
@@ -71,6 +71,7 @@ router.post('/', authenticateToken, authorize('super_admin', 'org_admin'), async
   });
 
   if (error) {
+    console.error('Error creating staff:', error);
     return res.status(500).json({ error: 'Failed to create staff' });
   }
 
