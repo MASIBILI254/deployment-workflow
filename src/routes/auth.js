@@ -44,7 +44,7 @@ router.post('/login', async (req, res) => {
     lastLoginAt: user.last_login_at,
   };
 
-  res.json({ message: 'Login successful', token });
+  res.json({ message: 'Login successful', user: userData,token: token });
 });
 
 // Register
