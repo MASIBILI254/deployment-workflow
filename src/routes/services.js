@@ -25,7 +25,7 @@ router.get('/', authenticateToken, async (req, res) => {
 });
 
 // Create service
-router.post('/', authenticateToken, authorize('super_admin', 'org_admin'), async (req, res) => {
+router.post('/add-service', authenticateToken, authorize('super_admin', 'org_admin'), async (req, res) => {
   const { name, description, estimatedTime, organizationId } = req.body;
 
   if (!name) {
@@ -50,6 +50,7 @@ router.post('/', authenticateToken, authorize('super_admin', 'org_admin'), async
   });
 
   if (error) {
+    console.error('Error creating service:', error);
     return res.status(500).json({ error: 'Failed to create service' });
   }
 

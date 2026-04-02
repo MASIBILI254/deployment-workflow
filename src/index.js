@@ -46,7 +46,7 @@ app.use('/branches', branchRoutes);
 app.use('/staff', staffRoutes);
 app.use('/api/devices', deviceRoutes);
 app.use('/api/queue', queueRoutes);
-app.use('/api/services', servicesRoutes);
+app.use('/services', servicesRoutes);
 app.use('/tickets', ticketsRoutes);
 app.use('/analytics', analyticsRoutes);
 app.use('/api/audit-logs', auditLogRoutes);
