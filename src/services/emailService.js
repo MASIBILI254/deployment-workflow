@@ -1,4 +1,4 @@
-import { transporter } from "../config/mailer";
+import { transporter } from "../config/mailer.js";
 
 export const sendEmail = async (email,name,password) => {
     await transporter.sendMail({

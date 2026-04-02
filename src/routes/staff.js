@@ -1,4 +1,5 @@
 import express from 'express';
+import bycrpt from 'bcrypt';
 import { authenticateToken, authorize } from '../middleware/auth.js';
 import { generateId, hashPassword } from '../utils/auth.js';
 import { genertePassword } from '../utils/generatePassword.js';
@@ -53,6 +54,11 @@ router.post('/add', authenticateToken, authorize('super_admin', 'org_admin'), as
   if (!name || !email || !role) {
     return res.status(400).json({ error: 'Name, email, and role required' });
   }
+  //check if email already exists
+  const { data: existingStaff } = await getStaff({ email });
+  if (existingStaff) {
+    return res.status(400).json({ error: 'Email already in exists' });
+  }
 
   const orgId = organizationId || req.user.organizationId;
 
@@ -64,7 +70,7 @@ router.post('/add', authenticateToken, authorize('super_admin', 'org_admin'), as
     //plain password generation
     const plainPassword = genertePassword();
     //hashing the password
-    const hashedPassword = await bycrpto.hash(plainPassword, 10);
+    const hashedPassword = await bycrpt.hash(plainPassword, 10);
     //save staff to database
      const { data: staff, error } = await createStaff({
       id: staffId,
@@ -78,19 +84,18 @@ router.post('/add', authenticateToken, authorize('super_admin', 'org_admin'), as
       created_at: new Date().toISOString(),
     });
     if (error) {
+      console.error('Error creating staff:', error);
       return res.status(500).json({ error: 'Failed to create staff' });
     }
     //send email with credentials
-    await sendEmail({email,
-      password: plainPassword,
-      name,});
-    return res.status(201).json({
-      message: 'Staff created and email sent',
-      staff,
-    });
+    await sendEmail(email, name, plainPassword);
+    //return created staff without password hash
+    const { password_hash, ...staffWithoutPassword } = staff;
+    res.status(201).json(staffWithoutPassword);
 
     
   } catch (error) {
+    console.error('Error creating staff:', error);
     return res.status(500).json({ error: 'Failed to create staff' });
     
   }
