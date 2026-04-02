@@ -43,8 +43,9 @@ router.get('/get-branch/:id', authenticateToken, async (req, res) => {
 // Create branch
 router.post('/add-branch', authenticateToken, authorize('super_admin', 'org_admin'), async (req, res) => {
   const { name, location, organizationId,branch_code } = req.body;
-
+  console.log('Creating branch with data:', req.body);
   if (!name || !location||!branch_code) {
+    
     return res.status(400).json({ error: 'Name, location, and branch code required' });
   }
 

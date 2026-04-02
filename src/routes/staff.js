@@ -1,6 +1,8 @@
 import express from 'express';
 import { authenticateToken, authorize } from '../middleware/auth.js';
 import { generateId, hashPassword } from '../utils/auth.js';
+import { genertePassword } from '../utils/generatePassword.js';
+import { sendEmail } from '../services/emailService.js';
 import { getStaff, getStaffById, createStaff, updateStaff, createUser } from '../utils/database.js';
 
 const router = express.Router();
@@ -57,25 +59,42 @@ router.post('/add', authenticateToken, authorize('super_admin', 'org_admin'), as
   if (req.user.organizationId !== orgId && req.user.role !== 'super_admin') {
     return res.status(403).json({ error: 'Unauthorized' });
   }
+  try {
+    const staffId = generateId('staff');
+    //plain password generation
+    const plainPassword = genertePassword();
+    //hashing the password
+    const hashedPassword = await bycrpto.hash(plainPassword, 10);
+    //save staff to database
+     const { data: staff, error } = await createStaff({
+      id: staffId,
+      name,
+      email,
+      role,
+      password_hash: hashedPassword,
+      organization_id: orgId,
+      branch_id: branchId,
+      status: 'active',
+      created_at: new Date().toISOString(),
+    });
+    if (error) {
+      return res.status(500).json({ error: 'Failed to create staff' });
+    }
+    //send email with credentials
+    await sendEmail({email,
+      password: plainPassword,
+      name,});
+    return res.status(201).json({
+      message: 'Staff created and email sent',
+      staff,
+    });
 
-  const staffId = generateId('staff');
-  const { data: staff, error } = await createStaff({
-    id: staffId,
-    name,
-    email,
-    role,
-    organization_id: orgId,
-    branch_id: branchId,
-    status: 'active',
-    created_at: new Date().toISOString(),
-  });
-
-  if (error) {
-    console.error('Error creating staff:', error);
+    
+  } catch (error) {
     return res.status(500).json({ error: 'Failed to create staff' });
+    
   }
-
-  res.status(201).json(staff);
+ 
 });
 
 // Update staff
