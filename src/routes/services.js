@@ -43,7 +43,7 @@ router.post('/add-service', authenticateToken, authorize('super_admin', 'org_adm
     id: serviceId,
     name,
     description,
-    estimated_time: estimatedTime || 15,
+    estimated_time: estimatedTime,
     organization_id: orgId,
     status: 'active',
     created_at: new Date().toISOString(),

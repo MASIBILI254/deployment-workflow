@@ -54,11 +54,7 @@ router.post('/add', authenticateToken, authorize('super_admin', 'org_admin'), as
   if (!name || !email || !role) {
     return res.status(400).json({ error: 'Name, email, and role required' });
   }
-  //check if email already exists
-  const { data: existingStaff } = await getStaff({ email });
-  if (existingStaff) {
-    return res.status(400).json({ error: 'Email already in exists' });
-  }
+  
 
   const orgId = organizationId || req.user.organizationId;
 
