@@ -170,6 +170,16 @@ export const updateStaff = async (id, updates) => {
   return { data, error };
 };
 
+//get staff by organization id
+export const getStaffByOrganizationId = async (orgId) => {
+  const { data, error } = await supabase
+    .from('staff')
+    .select('*')
+    .eq('organization_id', orgId);
+  return { data, error };
+};
+
+
 // Devices
 export const getDevices = async (filters = {}) => {
   let query = supabase.from('devices').select('*');

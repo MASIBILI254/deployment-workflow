@@ -4,7 +4,7 @@ import { authenticateToken, authorize } from '../middleware/auth.js';
 import { generateId, hashPassword } from '../utils/auth.js';
 import { genertePassword } from '../utils/generatePassword.js';
 import { sendEmail } from '../services/emailService.js';
-import { getStaff, getStaffById, createStaff, updateStaff, createUser } from '../utils/database.js';
+import { getStaff, getStaffById, createStaff, updateStaff, createUser,getStaffByOrganizationId } from '../utils/database.js';
 
 const router = express.Router();
 
@@ -67,6 +67,9 @@ router.post('/add', authenticateToken, authorize('super_admin', 'org_admin'), as
     const plainPassword = genertePassword();
     //hashing the password
     const hashedPassword = await bycrpt.hash(plainPassword, 10);
+     //send email with credentials
+    await sendEmail(email, name, plainPassword);
+    console.log(`Email sent to ${email} with password: ${plainPassword}`);
     //save staff to database
      const { data: staff, error } = await createStaff({
       id: staffId,
@@ -83,8 +86,7 @@ router.post('/add', authenticateToken, authorize('super_admin', 'org_admin'), as
       console.error('Error creating staff:', error);
      return res.status(500).json({ error: error.message });
     }
-    //send email with credentials
-    await sendEmail(email, name, plainPassword);
+   
     //return created staff without password hash
     const { password_hash, ...staffWithoutPassword } = staff;
     res.status(201).json(staffWithoutPassword);
@@ -126,6 +128,22 @@ router.put('/:id', authenticateToken, authorize('super_admin', 'org_admin'), asy
   }
 
   res.json(staff);
+});
+// get staff by organization id
+router.get('/organization/:orgId', authenticateToken, async (req, res) => {
+  const { orgId } = req.params;
+  if (req.user.organizationId !== orgId && req.user.role !== 'super_admin') {
+    return res.status(403).json({ error: 'Unauthorized' });
+  }
+  const { data: staff, error } = await getStaffByOrganizationId(orgId);
+
+  if (error) {
+    console.error('Error fetching staff by organization ID:', error);
+    return res.status(500).json({ error: 'Failed to fetch staff' });
+  }
+  //return staff without password hash
+  const staffWithoutPassword = staff.map(({ password_hash, ...rest }) => rest);
+  res.json(staffWithoutPassword);
 });
 
 export default router;
