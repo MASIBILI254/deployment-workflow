@@ -1,6 +1,6 @@
 import express from 'express';
 import { authenticateToken, authorize } from '../middleware/auth.js';
-import { getUserById, updateUser, getStaff } from '../utils/database.js';
+import { getUserById, updateUser,createUser } from '../utils/database.js';
 
 const router = express.Router();
 
@@ -72,5 +72,19 @@ router.get('/:id', authenticateToken, async (req, res) => {
     role: user.role,
   });
 });
+//create user
+router.post('/', authenticateToken, authorize('super_admin'), async (req, res) => {
+ const { email, password, name, role = 'staff', organizationId } = req.body;
+  if (!email || !name || !role||!password) {
+    return res.status(400).json({ error: 'Email, name, password, and role are required' });
+  }
 
+  const { data: user, error } = await createUser({ email, name, role, password, organization_id: organizationId });
+
+  if (error) {
+    return res.status(500).json({ error: 'Failed to create user' });
+  }
+
+  res.status(201).json(user);
+});
 export default router;

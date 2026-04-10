@@ -1,27 +1,27 @@
-import { supabase, supabaseService } from '../config/supabase.js';
+import { supabase, supabaseService } from "../config/supabase.js";
 
 // Users
 export const getUserById = async (id) => {
   const { data, error } = await supabase
-    .from('users')
-    .select('*')
-    .eq('id', id)
+    .from("users")
+    .select("*")
+    .eq("id", id)
     .single();
   return { data, error };
 };
 
 export const getUserByEmail = async (email) => {
   const { data, error } = await supabase
-    .from('users')
-    .select('*')
-    .ilike('email', email)
+    .from("users")
+    .select("*")
+    .ilike("email", email)
     .maybeSingle();
   return { data, error };
 };
 
 export const createUser = async (userData) => {
   const { data, error } = await supabaseService
-    .from('users')
+    .from("users")
     .insert([userData])
     .select()
     .single();
@@ -30,9 +30,9 @@ export const createUser = async (userData) => {
 
 export const updateUser = async (id, updates) => {
   const { data, error } = await supabase
-    .from('users')
+    .from("users")
     .update(updates)
-    .eq('id', id)
+    .eq("id", id)
     .select()
     .maybeSingle();
   return { data, error };
@@ -40,28 +40,28 @@ export const updateUser = async (id, updates) => {
 
 // Organizations
 export const getOrganizations = async (filters = {}) => {
-  let query = supabase.from('organizations').select('*');
-  
+  let query = supabase.from("organizations").select("*");
+
   if (filters.status) {
-    query = query.eq('status', filters.status);
+    query = query.eq("status", filters.status);
   }
-  
+
   const { data, error } = await query;
   return { data, error };
 };
 
 export const getOrganizationById = async (id) => {
   const { data, error } = await supabase
-    .from('organizations')
-    .select('*')
-    .eq('id', id)
+    .from("organizations")
+    .select("*")
+    .eq("id", id)
     .single();
   return { data, error };
 };
 
 export const createOrganization = async (orgData) => {
   const { data, error } = await supabase
-    .from('organizations')
+    .from("organizations")
     .insert([orgData])
     .select()
     .single();
@@ -70,9 +70,9 @@ export const createOrganization = async (orgData) => {
 
 export const updateOrganization = async (id, updates) => {
   const { data, error } = await supabase
-    .from('organizations')
+    .from("organizations")
     .update(updates)
-    .eq('id', id)
+    .eq("id", id)
     .select()
     .single();
   return { data, error };
@@ -81,24 +81,24 @@ export const updateOrganization = async (id, updates) => {
 // Branches
 export const getBranches = async (orgId) => {
   const { data, error } = await supabase
-    .from('branches')
-    .select('*')
-    .eq('organization_id', orgId);
+    .from("branches")
+    .select("*")
+    .eq("organization_id", orgId);
   return { data, error };
 };
 
 export const getBranchById = async (id) => {
   const { data, error } = await supabase
-    .from('branches')
-    .select('*')
-    .eq('id', id)
+    .from("branches")
+    .select("*")
+    .eq("id", id)
     .single();
   return { data, error };
 };
 
 export const createBranch = async (branchData) => {
   const { data, error } = await supabase
-    .from('branches')
+    .from("branches")
     .insert([branchData])
     .select()
     .single();
@@ -107,53 +107,49 @@ export const createBranch = async (branchData) => {
 
 export const updateBranch = async (id, updates) => {
   const { data, error } = await supabase
-    .from('branches')
+    .from("branches")
     .update(updates)
-    .eq('id', id)
+    .eq("id", id)
     .select()
     .single();
   return { data, error };
 };
 //delete branch
 export const deleteBranch = async (id) => {
-  const { data, error } = await supabase
-    .from('branches')
-    .delete()
-    .eq('id', id);
+  const { data, error } = await supabase.from("branches").delete().eq("id", id);
   return { data, error };
 };
 
-
 // Staff
 export const getStaff = async (filters = {}) => {
-  let query = supabase.from('staff').select('*');
-  
+  let query = supabase.from("staff").select("*");
+
   if (filters.organizationId) {
-    query = query.eq('organizationId', filters.organizationId);
+    query = query.eq("organizationId", filters.organizationId);
   }
   if (filters.branchId) {
-    query = query.eq('branchId', filters.branchId);
+    query = query.eq("branchId", filters.branchId);
   }
   if (filters.status) {
-    query = query.eq('status', filters.status);
+    query = query.eq("status", filters.status);
   }
-  
+
   const { data, error } = await query;
   return { data, error };
 };
 
 export const getStaffById = async (id) => {
   const { data, error } = await supabase
-    .from('staff')
-    .select('*')
-    .eq('id', id)
+    .from("staff")
+    .select("*")
+    .eq("id", id)
     .single();
   return { data, error };
 };
 
 export const createStaff = async (staffData) => {
   const { data, error } = await supabase
-    .from('staff')
+    .from("staff")
     .insert([staffData])
     .select()
     .single();
@@ -162,54 +158,65 @@ export const createStaff = async (staffData) => {
 
 export const updateStaff = async (id, updates) => {
   const { data, error } = await supabase
-    .from('staff')
+    .from("staff")
     .update(updates)
-    .eq('id', id)
+    .eq("id", id)
     .select()
     .single();
   return { data, error };
 };
 
-//get staff by organization id
 export const getStaffByOrganizationId = async (orgId) => {
   const { data, error } = await supabase
-    .from('staff')
-    .select('*')
-    .eq('organization_id', orgId);
+    .from("staff")
+    .select(`
+      name,
+      email,
+      role,
+      status,
+      counters (
+        id,
+        name
+      ),
+      branches (
+        name,
+        location
+      )
+    `)
+    .eq("organization_id", orgId);
+
   return { data, error };
 };
-
-
 // Devices
 export const getDevices = async (filters = {}) => {
-  let query = supabase.from('devices').select('*');
-  
+  let query = supabase.from("devices").select("*");
+
   if (filters.organizationId) {
-    query = query.eq('organizationId', filters.organizationId);
+    query = query.eq("organizationId", filters.organizationId);
   }
   if (filters.branchId) {
-    query = query.eq('branchId', filters.branchId);
+    query = query.eq("branchId", filters.branchId);
   }
   if (filters.status) {
-    query = query.eq('status', filters.status);
+    query = query.eq("status", filters.status);
   }
-  
+
   const { data, error } = await query;
   return { data, error };
 };
 
 export const getDeviceById = async (id) => {
   const { data, error } = await supabase
-    .from('devices')
-    .select('*')
-    .eq('id', id)
+    .from("devices")
+    .select("*")
+    .eq("id", id)
     .single();
   return { data, error };
 };
 
 export const createDevice = async (deviceData) => {
   const { data, error } = await supabase
-    .from('devices')
+    .from("devices")
     .insert([deviceData])
     .select()
     .single();
@@ -218,9 +225,9 @@ export const createDevice = async (deviceData) => {
 
 export const updateDevice = async (id, updates) => {
   const { data, error } = await supabase
-    .from('devices')
+    .from("devices")
     .update(updates)
-    .eq('id', id)
+    .eq("id", id)
     .select()
     .single();
   return { data, error };
@@ -229,15 +236,15 @@ export const updateDevice = async (id, updates) => {
 // Services
 export const getServices = async (orgId) => {
   const { data, error } = await supabase
-    .from('services')
-    .select('*')
-    .eq('organizationId', orgId);
+    .from("services")
+    .select("*")
+    .eq("organizationId", orgId);
   return { data, error };
 };
 
 export const createService = async (serviceData) => {
   const { data, error } = await supabase
-    .from('services')
+    .from("services")
     .insert([serviceData])
     .select()
     .single();
@@ -246,43 +253,40 @@ export const createService = async (serviceData) => {
 
 export const updateService = async (id, updates) => {
   const { data, error } = await supabase
-    .from('services')
+    .from("services")
     .update(updates)
-    .eq('id', id)
+    .eq("id", id)
     .select()
     .single();
   return { data, error };
 };
 
 export const deleteService = async (id) => {
-  const { data, error } = await supabase
-    .from('services')
-    .delete()
-    .eq('id', id);
+  const { data, error } = await supabase.from("services").delete().eq("id", id);
   return { data, error };
 };
 
 // Tickets
 export const getTickets = async (filters = {}) => {
-  let query = supabase.from('tickets').select('*');
-  
+  let query = supabase.from("tickets").select("*");
+
   if (filters.branchId) {
-    query = query.eq('branchId', filters.branchId);
+    query = query.eq("branchId", filters.branchId);
   }
   if (filters.status) {
-    query = query.eq('status', filters.status);
+    query = query.eq("status", filters.status);
   }
   if (filters.organizationId) {
-    query = query.eq('organizationId', filters.organizationId);
+    query = query.eq("organizationId", filters.organizationId);
   }
-  
-  const { data, error } = await query.order('createdAt', { ascending: false });
+
+  const { data, error } = await query.order("createdAt", { ascending: false });
   return { data, error };
 };
 
 export const createTicket = async (ticketData) => {
   const { data, error } = await supabase
-    .from('tickets')
+    .from("tickets")
     .insert([ticketData])
     .select()
     .single();
@@ -291,9 +295,9 @@ export const createTicket = async (ticketData) => {
 
 export const updateTicket = async (id, updates) => {
   const { data, error } = await supabase
-    .from('tickets')
+    .from("tickets")
     .update(updates)
-    .eq('id', id)
+    .eq("id", id)
     .select()
     .single();
   return { data, error };
@@ -302,18 +306,18 @@ export const updateTicket = async (id, updates) => {
 // Queue
 export const getQueueStatus = async (branchId) => {
   const { data, error } = await supabase
-    .from('tickets')
-    .select('status, COUNT(*)')
-    .eq('branchId', branchId)
-    .eq('date', new Date().toISOString().split('T')[0])
-    .in('status', ['waiting', 'serving', 'completed', 'cancelled']);
+    .from("tickets")
+    .select("status, COUNT(*)")
+    .eq("branchId", branchId)
+    .eq("date", new Date().toISOString().split("T")[0])
+    .in("status", ["waiting", "serving", "completed", "cancelled"]);
   return { data, error };
 };
 
 // Audit Logs
 export const createAuditLog = async (logData) => {
   const { data, error } = await supabase
-    .from('audit_logs')
+    .from("audit_logs")
     .insert([logData])
     .select()
     .single();
@@ -321,26 +325,28 @@ export const createAuditLog = async (logData) => {
 };
 
 export const getAuditLogs = async (filters = {}, limit = 100) => {
-  let query = supabase.from('audit_logs').select('*');
-  
+  let query = supabase.from("audit_logs").select("*");
+
   if (filters.organizationId) {
-    query = query.eq('organizationId', filters.organizationId);
+    query = query.eq("organizationId", filters.organizationId);
   }
   if (filters.userId) {
-    query = query.eq('userId', filters.userId);
+    query = query.eq("userId", filters.userId);
   }
   if (filters.action) {
-    query = query.eq('action', filters.action);
+    query = query.eq("action", filters.action);
   }
-  
-  const { data, error } = await query.order('timestamp', { ascending: false }).limit(limit);
+
+  const { data, error } = await query
+    .order("timestamp", { ascending: false })
+    .limit(limit);
   return { data, error };
 };
 
 // Notifications
 export const createNotification = async (notificationData) => {
   const { data, error } = await supabase
-    .from('notifications')
+    .from("notifications")
     .insert([notificationData])
     .select()
     .single();
@@ -349,18 +355,18 @@ export const createNotification = async (notificationData) => {
 
 export const getNotifications = async (userId) => {
   const { data, error } = await supabase
-    .from('notifications')
-    .select('*')
-    .eq('userId', userId)
-    .order('createdAt', { ascending: false });
+    .from("notifications")
+    .select("*")
+    .eq("userId", userId)
+    .order("createdAt", { ascending: false });
   return { data, error };
 };
 
 export const updateNotification = async (id, updates) => {
   const { data, error } = await supabase
-    .from('notifications')
+    .from("notifications")
     .update(updates)
-    .eq('id', id)
+    .eq("id", id)
     .select()
     .single();
   return { data, error };

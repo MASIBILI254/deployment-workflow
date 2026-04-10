@@ -49,7 +49,7 @@ router.get('/:id', authenticateToken, async (req, res) => {
 
 // Create staff
 router.post('/add', authenticateToken, authorize('super_admin', 'org_admin'), async (req, res) => {
-  const { name, email, role, organizationId, branchId } = req.body;
+  const { name, email, role, organizationId, branchId, counterId } = req.body;
 
   if (!name || !email || !role) {
     return res.status(400).json({ error: 'Name, email, and role required' });
@@ -79,6 +79,7 @@ router.post('/add', authenticateToken, authorize('super_admin', 'org_admin'), as
       password_hash: hashedPassword,
       organization_id: orgId,
       branch_id: branchId,
+      counter_id: counterId,
       status: 'active',
       created_at: new Date().toISOString(),
     });
@@ -130,7 +131,7 @@ router.put('/:id', authenticateToken, authorize('super_admin', 'org_admin'), asy
   res.json(staff);
 });
 // get staff by organization id
-router.get('/organization/:orgId', authenticateToken, async (req, res) => {
+router.get('/organization/:orgId', authenticateToken, authorize('super_admin', 'org_admin'), async (req, res) => {
   const { orgId } = req.params;
   if (req.user.organizationId !== orgId && req.user.role !== 'super_admin') {
     return res.status(403).json({ error: 'Unauthorized' });
@@ -145,5 +146,6 @@ router.get('/organization/:orgId', authenticateToken, async (req, res) => {
   const staffWithoutPassword = staff.map(({ password_hash, ...rest }) => rest);
   res.json(staffWithoutPassword);
 });
+
 
 export default router;
