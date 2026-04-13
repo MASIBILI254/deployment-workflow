@@ -26,19 +26,19 @@ router.get('/', authenticateToken, async (req, res) => {
 
 // Create service
 router.post('/add-service', authenticateToken, authorize('org_admin'), async (req, res) => {
-  const { name, description, estimatedTime, category} = req.body;
+  const { name, description, estimatedTime, category,branchId,organizationId} = req.body;
 
   if (!name) {
     return res.status(400).json({ error: 'Name required' });
   }
 
-  const orgId =  req.user.organizationId;
-
+  const orgId =organizationId ;
+  console.log('Organization ID from token:', orgId);
   if (req.user.organizationId !== orgId && req.user.role !== 'org_admin') {
-    
+   
     return res.status(403).json({ error: 'Unauthorized' });
   }
-  console.log(req.user.organizationId)
+   console.log(req.user.role)
   // Check if organization exists
   const { data: organization, error: orgError } = await getOrganizationById(orgId);
   if (orgError || !organization) {
@@ -52,6 +52,7 @@ router.post('/add-service', authenticateToken, authorize('org_admin'), async (re
     name,
     description,
     category,
+    branch_id: branchId,
     estimated_time: estimatedTime,
     organization_id: orgId,
     status: 'active',
@@ -63,7 +64,7 @@ router.post('/add-service', authenticateToken, authorize('org_admin'), async (re
     return res.status(500).json({ error: 'Failed to create service' });
   }
 
-  res.status(201).json(service,organization);
+  res.status(201).json({ service, organization: { id: organization.id, name: organization.name } });
 });
 
 // Update service

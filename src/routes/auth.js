@@ -15,7 +15,6 @@ router.post('/login', async (req, res) => {
   }
   console.log('Login attempt for email:', email);
   const { data: user, error } = await getUserByEmail(email);
-console.log('User found:', user);
   if (!user|| error) {
 
     return res.status(401).json({ error: 'No user found with that email' });
@@ -33,7 +32,7 @@ console.log('User found:', user);
     id: user.id,
     email: user.email,
     role: user.role,
-    organizationId: user.organization_id,
+    organizationId: user.organizationId,
   });
 
   const userData = {

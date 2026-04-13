@@ -95,7 +95,7 @@ router.post('/add', authenticateToken, authorize('super_admin', 'org_admin'), as
       console.error('Error creating staff:', error);
      return res.status(500).json({ error: error.message });
     }
-   
+   console.log(plainPassword)
     res.status(201).json(staff);
 
     
