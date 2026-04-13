@@ -25,8 +25,8 @@ router.get('/', authenticateToken, async (req, res) => {
 });
 
 // Create service
-router.post('/add-service', authenticateToken, authorize('super_admin', 'org_admin'), async (req, res) => {
-  const { name, description, estimatedTime, organizationId } = req.body;
+router.post('/add-service', authenticateToken, authorize('org_admin'), async (req, res) => {
+  const { name, description, estimatedTime, organizationId, category} = req.body;
 
   if (!name) {
     return res.status(400).json({ error: 'Name required' });
@@ -34,7 +34,7 @@ router.post('/add-service', authenticateToken, authorize('super_admin', 'org_adm
 
   const orgId = organizationId || req.user.organizationId;
 
-  if (req.user.organizationId !== orgId && req.user.role !== 'super_admin') {
+  if (req.user.organizationId !== orgId && req.user.role !== 'org_admin') {
     return res.status(403).json({ error: 'Unauthorized' });
   }
 
@@ -43,6 +43,7 @@ router.post('/add-service', authenticateToken, authorize('super_admin', 'org_adm
     id: serviceId,
     name,
     description,
+    category,
     estimated_time: estimatedTime,
     organization_id: orgId,
     status: 'active',
