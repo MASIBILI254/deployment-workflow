@@ -19,6 +19,7 @@ import auditLogRoutes from './routes/auditLogs.js';
 import notificationsRoutes from './routes/notifications.js';
 import billingRoutes from './routes/billing.js';
 import settingsRoutes from './routes/settings.js';
+import counterRoutes from './routes/counter.js';
 
 // Import middleware
 import errorHandler from './middleware/errorHandler.js';
@@ -47,6 +48,7 @@ app.use('/staff', staffRoutes);
 app.use('/api/devices', deviceRoutes);
 app.use('/api/queue', queueRoutes);
 app.use('/services', servicesRoutes);
+app.use('/counters', counterRoutes);
 app.use('/tickets', ticketsRoutes);
 app.use('/analytics', analyticsRoutes);
 app.use('/api/audit-logs', auditLogRoutes);

@@ -4,7 +4,11 @@ import { authenticateToken, authorize } from '../middleware/auth.js';
 import { generateId, hashPassword } from '../utils/auth.js';
 import { genertePassword } from '../utils/generatePassword.js';
 import { sendEmail } from '../services/emailService.js';
-import { getStaff, getStaffById, createStaff, updateStaff, createUser,getStaffByOrganizationId } from '../utils/database.js';
+import { getStaff, getStaffById, createStaff, 
+  updateStaff,
+  getStaffByEmail,
+  getStaffByOrganizationId 
+} from '../utils/database.js';
 
 const router = express.Router();
 
@@ -54,7 +58,12 @@ router.post('/add', authenticateToken, authorize('super_admin', 'org_admin'), as
   if (!name || !email || !role) {
     return res.status(400).json({ error: 'Name, email, and role required' });
   }
-  
+  //check if email already exists
+  const { data: existingStaff } = await getStaffByEmail(email);
+  if (existingStaff) {
+    return res.status(400).json({ error: 'Email already in use' });
+  }
+
 
   const orgId = organizationId || req.user.organizationId;
 
@@ -69,17 +78,16 @@ router.post('/add', authenticateToken, authorize('super_admin', 'org_admin'), as
     const hashedPassword = await bycrpt.hash(plainPassword, 10);
      //send email with credentials
     await sendEmail(email, name, plainPassword);
-    console.log(`Email sent to ${email} with password: ${plainPassword}`);
     //save staff to database
      const { data: staff, error } = await createStaff({
       id: staffId,
       name,
       email,
       role,
-      password_hash: hashedPassword,
-      organization_id: orgId,
-      branch_id: branchId,
-      counter_id: counterId,
+      password_hash:hashedPassword,
+      organization_id:orgId,
+      branch_id:branchId,
+      counter_id:counterId,
       status: 'active',
       created_at: new Date().toISOString(),
     });
@@ -88,9 +96,7 @@ router.post('/add', authenticateToken, authorize('super_admin', 'org_admin'), as
      return res.status(500).json({ error: error.message });
     }
    
-    //return created staff without password hash
-    const { password_hash, ...staffWithoutPassword } = staff;
-    res.status(201).json(staffWithoutPassword);
+    res.status(201).json(staff);
 
     
   } catch (error) {

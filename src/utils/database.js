@@ -12,9 +12,9 @@ export const getUserById = async (id) => {
 
 export const getUserByEmail = async (email) => {
   const { data, error } = await supabase
-    .from("users")
+    .from("staff")
     .select("*")
-    .ilike("email", email)
+    .eq("email", email)
     .maybeSingle();
   return { data, error };
 };
@@ -187,6 +187,29 @@ export const getStaffByOrganizationId = async (orgId) => {
 
   return { data, error };
 };
+//getting staff by email
+export const getStaffByEmail = async (email) => {
+  const { data, error } = await supabase
+    .from("staff")
+    .select("*")
+    .eq("email", email)
+    .single();
+  return { data, error };
+};
+
+
+//counters
+ //create counter
+export const createCounter = async (counterData) => {
+  const { data, error } = await supabase
+    .from("counters")
+    .insert([counterData])
+    .select()
+    .single();
+  return { data, error };
+};
+
+
 // Devices
 export const getDevices = async (filters = {}) => {
   let query = supabase.from("devices").select("*");

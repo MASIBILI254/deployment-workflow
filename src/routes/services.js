@@ -1,7 +1,7 @@
 import express from 'express';
 import { authenticateToken, authorize } from '../middleware/auth.js';
 import { generateId } from '../utils/auth.js';
-import { getServices, createService, updateService, deleteService } from '../utils/database.js';
+import { getServices, createService, updateService, deleteService,getOrganizationById } from '../utils/database.js';
 
 const router = express.Router();
 
@@ -26,17 +26,25 @@ router.get('/', authenticateToken, async (req, res) => {
 
 // Create service
 router.post('/add-service', authenticateToken, authorize('org_admin'), async (req, res) => {
-  const { name, description, estimatedTime, organizationId, category} = req.body;
+  const { name, description, estimatedTime, category} = req.body;
 
   if (!name) {
     return res.status(400).json({ error: 'Name required' });
   }
 
-  const orgId = organizationId || req.user.organizationId;
+  const orgId =  req.user.organizationId;
 
   if (req.user.organizationId !== orgId && req.user.role !== 'org_admin') {
+    
     return res.status(403).json({ error: 'Unauthorized' });
   }
+  console.log(req.user.organizationId)
+  // Check if organization exists
+  const { data: organization, error: orgError } = await getOrganizationById(orgId);
+  if (orgError || !organization) {
+    return res.status(400).json({ error: 'Invalid organization ID' });
+  }
+  //return organization details
 
   const serviceId = generateId('svc');
   const { data: service, error } = await createService({
@@ -55,7 +63,7 @@ router.post('/add-service', authenticateToken, authorize('org_admin'), async (re
     return res.status(500).json({ error: 'Failed to create service' });
   }
 
-  res.status(201).json(service);
+  res.status(201).json(service,organization);
 });
 
 // Update service
