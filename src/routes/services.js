@@ -62,21 +62,21 @@ router.post('/add-service', authenticateToken, authorize('org_admin'), async (re
     name,
     description,
     category,
+    organization_id: orgId,
+    branch_id: branchId,
     estimated_time: estimatedTime,
     status: 'active',
     created_at: new Date().toISOString(),
   });
 
   if (error) {
-    console.error('Error creating service:', error);
     return res.status(500).json({ error: 'Failed to create service' });
   }
 
   res.status(201).json({ service,branches:{
-      id: branchId,
       name: branches.find(branch => branch.id === branchId)?.name || 'Unknown Branch'
 
-  }, organization: { id: organization.id, name: organization.name } });
+  }, organization: {  name: organization.name } });
 });
 
 // Update service
