@@ -270,7 +270,7 @@ export const getServices = async (orgId) => {
   const { data, error } = await supabase
     .from("services")
     .select("*")
-    .eq("organizationId", orgId);
+    .eq("organization_id", orgId);
   return { data, error };
 };
 
@@ -302,8 +302,9 @@ export const getServiceByOrgAndBranch = async (orgId, branchId) => {
   const { data, error } = await supabase
     .from("services")
     .select("*")
-    .eq("organizationId", orgId)
-    .eq("branchId", branchId);
+    .eq("organization_id", orgId)
+    .eq("branch_id", branchId)
+    ;
   return { data, error };
 };
 //get service by id
