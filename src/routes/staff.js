@@ -139,7 +139,7 @@ router.put('/:id', authenticateToken, authorize('super_admin', 'org_admin'), asy
 // get staff by organization id
 router.get('/organization/:orgId', authenticateToken, authorize('super_admin', 'org_admin'), async (req, res) => {
   const { orgId } = req.params;
-  if (req.user.organizationId !== orgId && req.user.role !== 'super_admin') {
+  if (req.user.organizationId !== orgId && req.user.role !== 'org_admin') {
     return res.status(403).json({ error: 'Unauthorized' });
   }
   const { data: staff, error } = await getStaffByOrganizationId(orgId);
