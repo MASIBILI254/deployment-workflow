@@ -1,6 +1,6 @@
 import express from 'express';
 import { authenticateToken, authorize } from '../middleware/auth.js';
-import {createCounter,getBranches } from '../utils/database.js';
+import {createCounter,getBranches,getCounterByName } from '../utils/database.js';
 import { generateId } from '../utils/auth.js';
 const router = express.Router();
 //create counter
@@ -9,7 +9,17 @@ router.post('/add-counter', authenticateToken, authorize('org_admin'), async (re
     if (!name && !branchId) {
       return res.status(400).json({ error: 'Counter name  and branch ID are required' });
     }
-    if(req.user.organizationId !== organizationId && req.user.role !== 'org_admin') {
+    //check if name already exists
+    const { data: existingCounter, error: existingCounterError } = await getCounterByName(name, branchId);
+    if (existingCounterError) {
+      console.error('Error checking existing counter:', existingCounterError);
+      return res.status(500).json({ error: 'Failed to check existing counters' });
+    }
+    if (existingCounter) {
+      return res.status(400).json({ error: 'Counter with this name already exists for the specified branch' });
+    }
+
+    if(req.user.organizationId !== organizationId){
       return res.status(403).json({ error: 'Unauthorized' });
     }
     //check if branchId belongs to the organization

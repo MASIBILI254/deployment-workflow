@@ -142,12 +142,9 @@ router.get('/organization/:orgId', authenticateToken, authorize('org_admin'), as
   if (req.user.organizationId!== orgId) {
     return res.status(403).json({ error: 'Unauthorized' });
   }
-  console.log(req.user.organizationId)
-  console.log(orgId)
   const { data: staff, error } = await getStaffByOrganizationId(orgId);
 
   if (error) {
-    console.error('Error fetching staff by organization ID:', error);
     return res.status(500).json({ error: 'Failed to fetch staff' });
   }
   //return staff without password hash

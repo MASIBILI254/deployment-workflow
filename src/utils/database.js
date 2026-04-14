@@ -208,7 +208,16 @@ export const createCounter = async (counterData) => {
     .single();
   return { data, error };
 };
-
+//get counter by name
+ export const getCounterByName = async (name, branchId) => {
+  const { data, error } = await supabase
+    .from("counters")
+    .select("*")
+    .eq("name", name)
+    .eq("branch_id", branchId)
+    .maybeSingle();
+  return { data, error };
+};
 
 // Devices
 export const getDevices = async (filters = {}) => {

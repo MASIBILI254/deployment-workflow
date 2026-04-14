@@ -1,7 +1,8 @@
 import express from 'express';
 import { authenticateToken, authorize } from '../middleware/auth.js';
 import { generateId } from '../utils/auth.js';
-import { getServices, createService, updateService, deleteService,getOrganizationById } from '../utils/database.js';
+import { getServices, createService, updateService, deleteService,getOrganizationById, getBranches} 
+from '../utils/database.js';
 
 const router = express.Router();
 
@@ -26,19 +27,28 @@ router.get('/', authenticateToken, async (req, res) => {
 
 // Create service
 router.post('/add-service', authenticateToken, authorize('org_admin'), async (req, res) => {
-  const { name, description, estimatedTime, category,branchId,organizationId} = req.body;
+  const { name, description, estimatedTime, category,branchId} = req.body;
 
   if (!name) {
     return res.status(400).json({ error: 'Name required' });
   }
 
-  const orgId =organizationId ;
+  const orgId =req.user.organizationId;
   console.log('Organization ID from token:', orgId);
-  if (req.user.organizationId !== orgId && req.user.role !== 'org_admin') {
-   
+  if (req.user.organizationId !== orgId) {
     return res.status(403).json({ error: 'Unauthorized' });
   }
    console.log(req.user.role)
+//check if branchId belongs to the organization
+    const { data: branches, error: branchError } = await getBranches(orgId);
+    if (branchError) {
+      return res.status(500).json({ error: 'Failed to fetch branches' });
+    }
+    const branchIds = branches.map(branch => branch.id);
+    if (!branchIds.includes(branchId)) {
+      return res.status(400).json({ error: 'Invalid branch ID for the organization' });
+    }
+
   // Check if organization exists
   const { data: organization, error: orgError } = await getOrganizationById(orgId);
   if (orgError || !organization) {
@@ -52,9 +62,7 @@ router.post('/add-service', authenticateToken, authorize('org_admin'), async (re
     name,
     description,
     category,
-    branch_id: branchId,
     estimated_time: estimatedTime,
-    organization_id: orgId,
     status: 'active',
     created_at: new Date().toISOString(),
   });
@@ -64,7 +72,11 @@ router.post('/add-service', authenticateToken, authorize('org_admin'), async (re
     return res.status(500).json({ error: 'Failed to create service' });
   }
 
-  res.status(201).json({ service, organization: { id: organization.id, name: organization.name } });
+  res.status(201).json({ service,branches:{
+      id: branchId,
+      name: branches.find(branch => branch.id === branchId)?.name || 'Unknown Branch'
+
+  }, organization: { id: organization.id, name: organization.name } });
 });
 
 // Update service
