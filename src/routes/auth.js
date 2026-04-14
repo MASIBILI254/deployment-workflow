@@ -13,18 +13,16 @@ router.post('/login', async (req, res) => {
   
     return res.status(400).json({ error: 'Email and password required' });
   }
-  console.log('Login attempt for email:', email);
   const { data: user, error } = await getUserByEmail(email);
   if (!user|| error) {
 
     return res.status(401).json({ error: 'No user found with that email' });
   }
-  
+  console.log('User found:', user);
 
   const isPasswordValid = await comparePassword(password, user.password_hash);
 
   if (!isPasswordValid) {
-    console.log(isPasswordValid)
     return res.status(401).json({ error: 'Invalid credentials' });
   }
 
@@ -32,7 +30,7 @@ router.post('/login', async (req, res) => {
     id: user.id,
     email: user.email,
     role: user.role,
-    organizationId: user.organizationId,
+    organizationId: user.organization_id,
   });
 
   const userData = {

@@ -137,11 +137,13 @@ router.put('/:id', authenticateToken, authorize('super_admin', 'org_admin'), asy
   res.json(staff);
 });
 // get staff by organization id
-router.get('/organization/:orgId', authenticateToken, authorize('super_admin', 'org_admin'), async (req, res) => {
+router.get('/organization/:orgId', authenticateToken, authorize('org_admin'), async (req, res) => {
   const { orgId } = req.params;
-  if (req.user.organizationId !== orgId && req.user.role !== 'org_admin') {
+  if (req.user.organizationId!== orgId) {
     return res.status(403).json({ error: 'Unauthorized' });
   }
+  console.log(req.user.organizationId)
+  console.log(orgId)
   const { data: staff, error } = await getStaffByOrganizationId(orgId);
 
   if (error) {

@@ -3,17 +3,23 @@ import bcrypt from 'bcryptjs';
 import { v4 as uuidv4 } from 'uuid';
 
 export const generateToken = (user) => {
-  return jwt.sign(
-    {
-      id: user.id,
-      role: user.role,
-      organizationId: user.organizationId,
-    },
+  console.log('TOKEN INPUT:', user);
+  const payload = {
+    id: user.id,
+    role: user.role,
+    organizationId: user.organizationId,
+  };
+  console.log('PAYLOAD BEING SIGNED:', payload);
+  const token = jwt.sign(
+     payload,
     process.env.JWT_SECRET,
     {
       expiresIn: process.env.JWT_EXPIRE || '1d',
     }
   );
+  console.log('DECODED RIGHT AFTER SIGN:', jwt.decode(token));
+
+  return token;
 };
 
 export const hashPassword = async (password) => {
