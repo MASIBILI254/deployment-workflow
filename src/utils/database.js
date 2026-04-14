@@ -297,6 +297,26 @@ export const deleteService = async (id) => {
   const { data, error } = await supabase.from("services").delete().eq("id", id);
   return { data, error };
 };
+//get service by organization id and branch id
+export const getServiceByOrgAndBranch = async (orgId, branchId) => {
+  const { data, error } = await supabase
+    .from("services")
+    .select("*")
+    .eq("organizationId", orgId)
+    .eq("branchId", branchId);
+  return { data, error };
+};
+//get service by id
+export const getServiceById = async (id) => {
+  const { data, error } = await supabase
+    .from("services")
+    .select("*")
+    .eq("id", id)
+    .single()
+    ;
+  return { data, error };
+};
+
 
 // Tickets
 export const getTickets = async (filters = {}) => {

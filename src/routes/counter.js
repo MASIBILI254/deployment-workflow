@@ -1,11 +1,11 @@
 import express from 'express';
 import { authenticateToken, authorize } from '../middleware/auth.js';
-import {createCounter,getBranches,getCounterByName } from '../utils/database.js';
+import {createCounter,getBranches,getCounterByName,getServiceById } from '../utils/database.js';
 import { generateId } from '../utils/auth.js';
 const router = express.Router();
 //create counter
 router.post('/add-counter', authenticateToken, authorize('org_admin'), async (req, res) => {
-  const { name,code,branchId,organizationId } = req.body;
+  const { name,code,serviceId,branchId,organizationId } = req.body;
     if (!name && !branchId) {
       return res.status(400).json({ error: 'Counter name  and branch ID are required' });
     }
@@ -31,12 +31,20 @@ router.post('/add-counter', authenticateToken, authorize('org_admin'), async (re
     if (!branchIds.includes(branchId)) {
       return res.status(400).json({ error: 'Invalid branch ID for the organization' });
     }
-    
+    //check if serviceId belongs to the branch
+    const { data: service, error: serviceError } = await getServiceById(serviceId);
+    if (serviceError) {
+      return res.status(500).json({ error: 'Failed to fetch service' });
+    }
+    if(!service || service.branch_id !== branchId){
+      return res.status(400).json({ error: 'Invalid service ID for the branch' });
+    }
     const counterId = generateId('ctr');
     const { data: counter, error } = await createCounter({ 
         id: counterId, 
         name, 
         code,
+        service_id: serviceId,
         organization_id: organizationId,
          branch_id: branchId,
          status: 'active', 

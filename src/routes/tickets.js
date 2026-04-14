@@ -1,5 +1,5 @@
 import express from 'express';
-import { authenticateToken } from '../middleware/auth.js';
+import { authenticateToken, authorize } from '../middleware/auth.js';
 import { generateId } from '../utils/auth.js';
 import { getTickets, createTicket, updateTicket } from '../utils/database.js';
 
@@ -35,14 +35,21 @@ router.get('/', authenticateToken, async (req, res) => {
 });
 
 // Create ticket
-router.post('/', authenticateToken, async (req, res) => {
+router.post('/add-ticket', authenticateToken, authorize('org_admin'), async (req, res) => {
   const { customerName, service, priority = 'normal', branchId, organizationId } = req.body;
+  console.log('Creating ticket with data:', req.body); // Debug log
 
   if (!customerName || !service || !branchId) {
     return res.status(400).json({ error: 'CustomerName, service, and branchId required' });
   }
+  console.log('User organization ID:', req.user.organizationId); // Debug log
+  console.log('Provided organization ID:', organizationId); // Debug log
 
-  const orgId = organizationId || req.user.organizationId;
+  const orgId = organizationId;
+  if(orgId !== req.user.organizationId) {
+    return res.status(403).json({ error: 'Unauthorized' });
+  }
+
 
   const ticketId = generateId('tkt');
   const ticketNumber = generateTicketNumber();
