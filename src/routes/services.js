@@ -113,22 +113,13 @@ router.delete('/:id', authenticateToken, authorize('super_admin', 'org_admin'), 
 });
 //get service by organization id and branch id
 router.get('/get-services-by-org-and-branch', authenticateToken,authorize('org_admin'), async (req, res) => {
-  const { organizationId, branchId } = req.query;
+  const { organizationId} = req.query;
   const orgId = organizationId || req.user.organizationId;
 
   if (req.user.organizationId !== orgId) {
     return res.status(403).json({ error: 'Unauthorized' });
   }
-  //check if branchId belongs to the organization
-    const { data: branches, error: branchError } = await getBranches(orgId);
-    if (branchError) {
-      return res.status(500).json({ error: 'Failed to fetch branches' });
-    }
-    const branchIds = branches.map(branch => branch.id);
-    if (!branchIds.includes(branchId)) {
-      return res.status(400).json({ error: 'Invalid branch ID for the organization' });
-    }
-  const { data: services, error } = await getServiceByOrgAndBranch(orgId, branchId);
+  const { data: services, error } = await getServiceByOrgAndBranch(orgId);
 
   if (error) {
       console.error('Error fetching services:', error);
