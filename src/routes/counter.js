@@ -61,21 +61,12 @@ router.post('/add-counter', authenticateToken, authorize('org_admin'), async (re
   });
 //get counters by organization id and branch id
 router.get('/get-counters', authenticateToken, async (req, res) => {
-  const { organizationId, branchId } = req.query;
+  const { organizationId } = req.query;
   const orgId = organizationId || req.user.organizationId;
   if (req.user.organizationId !== orgId) {
     return res.status(403).json({ error: 'Unauthorized' });
   }
-//check if branchId belongs to the organization
-    const { data: branches, error: branchError } = await getBranches(orgId);
-    if (branchError) {
-      return res.status(500).json({ error: 'Failed to fetch branches' });
-    }
-    const branchIds = branches.map(branch => branch.id);
-    if (!branchIds.includes(branchId)) {
-      return res.status(400).json({ error: 'Invalid branch ID for the organization' });
-    }
-  const { data: counters, error } = await getCountersByOrgAndBranch(orgId, branchId);
+  const { data: counters, error } = await getCountersByOrgAndBranch(orgId);
   if (error) {
     console.error('Error fetching counters:', error);
     return res.status(500).json({ error: 'Failed to fetch counters' });
