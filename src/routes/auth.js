@@ -18,9 +18,8 @@ router.post('/login', async (req, res) => {
 
     return res.status(401).json({ error: 'No user found with that email' });
   }
-  console.log('User found:', user);
-
-  const isPasswordValid = await comparePassword(password, user.password_hash);
+  
+const isPasswordValid = await comparePassword(password, user.password_hash);
 
   if (!isPasswordValid) {
     return res.status(401).json({ error: 'Invalid credentials' });
