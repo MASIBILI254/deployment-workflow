@@ -127,6 +127,39 @@ CREATE TABLE IF NOT EXISTS notifications (
   FOREIGN KEY (user_id) REFERENCES users(id)
 );
 
+-- Subscription plans table
+CREATE TABLE IF NOT EXISTS subscription_plans (
+  id VARCHAR(50) PRIMARY KEY,
+  name VARCHAR(255) NOT NULL,
+  currency VARCHAR(10) DEFAULT '₦',
+  period VARCHAR(20) DEFAULT '/month',
+  description TEXT,
+  features JSONB NOT NULL DEFAULT '[]',
+  recommended BOOLEAN DEFAULT false,
+  pricing JSONB NOT NULL DEFAULT '{}',
+  limits JSONB NOT NULL DEFAULT '{}',
+  feature_flags JSONB NOT NULL DEFAULT '{}',
+  is_active BOOLEAN DEFAULT true,
+  display_order INTEGER DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Organization subscriptions table
+CREATE TABLE IF NOT EXISTS organization_subscriptions (
+  id VARCHAR(50) PRIMARY KEY,
+  organization_id VARCHAR(50) NOT NULL,
+  plan_id VARCHAR(50) NOT NULL,
+  status VARCHAR(50) DEFAULT 'active',
+  start_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  end_date TIMESTAMP,
+  auto_renew BOOLEAN DEFAULT true,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (organization_id) REFERENCES organizations(id),
+  FOREIGN KEY (plan_id) REFERENCES subscription_plans(id)
+);
+
 -- Create indexes for better performance
 CREATE INDEX idx_users_email ON users(email);
 CREATE INDEX idx_users_organization ON users(organization_id);
