@@ -77,12 +77,12 @@ router.get('/plans/:planId', async (req, res) => {
 });
 
 // Get billing info
-router.get('/info', authenticateToken, authorize('super_admin', 'org_admin'), async (req, res) => {
+router.get('/info', authenticateToken, authorize( 'org_admin'), async (req, res) => {
   const { organizationId } = req.query;
 
-  const orgId = organizationId || req.user.organizationId;
+  const orgId =  req.user.organizationId;
 
-  if (req.user.organizationId !== orgId && req.user.role !== 'super_admin') {
+  if (req.user.organizationId !== orgId) {
     return res.status(403).json({ error: 'Unauthorized' });
   }
 

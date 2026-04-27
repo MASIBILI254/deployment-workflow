@@ -53,7 +53,7 @@ app.use('/tickets', ticketsRoutes);
 app.use('/analytics', analyticsRoutes);
 app.use('/api/audit-logs', auditLogRoutes);
 app.use('/api/notifications', notificationsRoutes);
-app.use('/api/billing', billingRoutes);
+app.use('/billing', billingRoutes);
 app.use('/api/settings', settingsRoutes);
 
 app.use((req, res) => {
