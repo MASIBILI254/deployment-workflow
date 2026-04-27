@@ -24,6 +24,11 @@ INSERT INTO subscription_plans (id, name, currency, period, description, feature
   '{"analyticsLevel": "enterprise", "ussdEnabled": true, "priorityWallet": true, "revenueSplitAccess": true, "apiAccess": true, "dedicatedSupport": true, "customBranding": true, "slaGuarantee": true, "whiteLabel": true, "aiInsights": true}',
   true, 3);
 
+-- Insert organization subscriptions
+INSERT INTO organization_subscriptions (id, organization_id, plan_id, status, start_date, end_date, auto_renew) VALUES
+('sub_001', 'org_qatalyst', 'enterprise', 'active', '2025-01-01 00:00:00', '2026-01-01 00:00:00', true),
+('sub_002', 'org_firstbank', 'professional', 'active', '2025-06-01 00:00:00', '2026-06-01 00:00:00', true);
+
 -- Insert sample organizations
 INSERT INTO organizations (id, name, slug, tier, status) VALUES
   ('org_qatalyst', 'Qatalyst TechLabs', 'qatalyst', 'enterprise', 'active'),
