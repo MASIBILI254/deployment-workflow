@@ -65,13 +65,10 @@ router.post('/plans', authenticateToken, authorize('org_admin'), async (req, res
       .single();
 
     if (error) {
-      console.error('Error creating subscription plan:', error);
       return res.status(500).json({ error: 'Failed to create subscription plan' });
     }
-    console.log('Created new subscription plan:', newPlan);
     res.status(201).json(newPlan);
   } catch (error) {
-    console.error('Error creating subscription plan:', error);
     res.status(500).json({ error: 'Failed to create subscription plan' });
   }
   
