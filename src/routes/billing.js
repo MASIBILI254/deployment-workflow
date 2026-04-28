@@ -6,7 +6,7 @@ import { generateId } from '../utils/auth.js';
 const router = express.Router();
 
 // Get all subscription plans (public endpoint)
-router.get('/plans', async (req, res) => {
+router.get('/plans', authenticateToken, async (req, res) => {
   try {
     const { data: plans, error } = await supabase
       .from('subscription_plans')
