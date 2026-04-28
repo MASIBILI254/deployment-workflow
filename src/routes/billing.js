@@ -77,46 +77,6 @@ router.post('/plans', authenticateToken, authorize('org_admin'), async (req, res
   
 });
 
-
-// Get a specific subscription plan by ID
-router.get('/plans/:planId', async (req, res) => {
-  try {
-    const { planId } = req.params;
-
-    const { data: plan, error } = await supabase
-      .from('subscription_plans')
-      .select('*')
-      .eq('id', planId)
-      .eq('is_active', true)
-      .single();
-
-    if (error) {
-      if (error.code === 'PGRST116') {
-        return res.status(404).json({ error: 'Plan not found' });
-      }
-      throw error;
-    }
-
-    // Transform the data to match the expected format
-    const transformedPlan = {
-      id: plan.id,
-      name: plan.name,
-      currency: plan.currency,
-      period: plan.period,
-      description: plan.description,
-      features: typeof plan.features === 'string' ? JSON.parse(plan.features) : plan.features,
-      recommended: plan.recommended,
-      pricing: typeof plan.pricing === 'string' ? JSON.parse(plan.pricing) : plan.pricing,
-      limits: typeof plan.limits === 'string' ? JSON.parse(plan.limits) : plan.limits,
-      featureFlags: typeof plan.feature_flags === 'string' ? JSON.parse(plan.feature_flags) : plan.feature_flags,
-    };
-
-    res.json(transformedPlan);
-  } catch (error) {
-    console.error('Error fetching subscription plan:', error);
-    res.status(500).json({ error: 'Failed to fetch subscription plan' });
-  }
-});
 // create organization subscription
 router.post('/subscribe', authenticateToken, authorize('super_admin', 'org_admin'), async (req, res) => {
   const { planId } = req.body;
@@ -140,13 +100,26 @@ router.post('/subscribe', authenticateToken, authorize('super_admin', 'org_admin
       .single();
 
     if (planError) {
-      console.error('Error fetching subscription plan:', planError);
       return res.status(500).json({ error: 'Failed to fetch subscription plan' });
     }
 
     if (!plan) {
       return res.status(404).json({ error: 'Plan not found or inactive' });
     }
+    //check if planId and orgId already exists in organization_subscriptions
+    const { data: existingSub, error: existingSubError } = await supabase
+      .from('organization_subscriptions')
+      .select('*')
+      .eq('plan_id', planId)
+      .eq('organization_id', orgId)
+      .maybeSingle();
+    if (existingSubError && existingSubError.code !== 'PGRST116') {
+      return res.status(500).json({ error: 'Failed to check existing subscription' });
+    }
+    if (existingSub) {
+      return res.status(400).json({ error: 'Organization already subscribed to this plan' });
+    }
+
 
     // Create the organization subscription
     const { data: subscription, error: subscriptionError } = await supabase
@@ -158,26 +131,25 @@ router.post('/subscribe', authenticateToken, authorize('super_admin', 'org_admin
           plan_id: planId,
           status: 'active',
           start_date: new Date(),
-          end_date: null,
+          end_date: new Date(new Date().setMonth(new Date().getMonth() + 12)), // 1 year subscription
           auto_renew: true
         }
       ])
+      .select()
       .single();
 
     if (subscriptionError) {
-      console.error('Error creating organization subscription:', subscriptionError);
       return res.status(500).json({ error: 'Failed to create organization subscription' });
     }
 
     res.status(201).json(subscription);
   } catch (error) {
-    console.error('Error creating organization subscription:', error);
     res.status(500).json({ error: 'Failed to create organization subscription' });
   }
 });
 
 // Get billing info for the organization
-router.get('/info', authenticateToken, authorize( 'org_admin'), async (req, res) => {
+router.get('/info/:orgId', authenticateToken, authorize( 'org_admin'), async (req, res) => {
   const { organizationId } = req.query;
 
   const orgId =  req.user.organizationId;
@@ -188,7 +160,10 @@ router.get('/info', authenticateToken, authorize( 'org_admin'), async (req, res)
 
   const { data: billingInfo, error } = await supabase
     .from('organization_subscriptions')
-    .select(`*, subscription_plans (name, description,features, limits, pricing, feature_flags)`)
+    .select(`status, start_date, end_date, auto_renew,
+      subscription_plans (id, name, description,features, limits, pricing, feature_flags),
+      organizations (id, name)
+      `)
     .eq('organization_id', orgId)
     .maybeSingle();
 
@@ -203,72 +178,5 @@ router.get('/info', authenticateToken, authorize( 'org_admin'), async (req, res)
   res.json(billingInfo);
 });
 
-// Get invoices
-router.get('/invoices', authenticateToken, authorize('super_admin', 'org_admin'), async (req, res) => {
-  const { organizationId } = req.query;
-
-  const orgId = organizationId || req.user.organizationId;
-
-  if (req.user.organizationId !== orgId && req.user.role !== 'super_admin') {
-    return res.status(403).json({ error: 'Unauthorized' });
-  }
-
-  res.json([
-    {
-      id: 'inv_001',
-      date: new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString(),
-      amount: 315000,
-      status: 'paid',
-      items: [
-        { description: 'Monthly subscription', amount: 285000 },
-        { description: 'Priority tickets', amount: 30000 },
-      ],
-    },
-    {
-      id: 'inv_002',
-      date: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString(),
-      amount: 315000,
-      status: 'paid',
-      items: [
-        { description: 'Monthly subscription', amount: 285000 },
-        { description: 'Priority tickets', amount: 30000 },
-      ],
-    },
-  ]);
-});
-
-// Get subscription details
-router.get('/subscription', authenticateToken, authorize('super_admin', 'org_admin'), async (req, res) => {
-  const { organizationId } = req.query;
-
-  const orgId = organizationId || req.user.organizationId;
-
-  if (req.user.organizationId !== orgId && req.user.role !== 'super_admin') {
-    return res.status(403).json({ error: 'Unauthorized' });
-  }
-
-  res.json({
-    id: 'sub_001',
-    organizationId: orgId,
-    tier: 'professional',
-    status: 'active',
-    startDate: new Date(Date.now() - 365 * 24 * 60 * 60 * 1000).toISOString(),
-    renewalDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
-    features: [
-      'Queue Management',
-      'Real-time Monitoring',
-      'Analytics & Reports',
-      'Staff Management',
-      'Device Management',
-      'Audit Logs',
-    ],
-    limits: {
-      branches: 10,
-      staff: 50,
-      devices: 100,
-      queuesPerDay: 20000,
-    },
-  });
-});
 
 export default router;
