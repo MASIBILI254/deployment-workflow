@@ -152,5 +152,115 @@ router.get('/organization/:orgId', authenticateToken, authorize('org_admin'), as
   res.json(staffWithoutPassword);
 });
 
+// Forgot Password - Send reset link to email
+router.post('/forgot-password', async (req, res) => {
+  const { email } = req.body;
+
+  if (!email) {
+    return res.status(400).json({ error: 'Email is required' });
+  }
+
+  try {
+    // Check if staff exists
+    const { data: staff, error } = await getStaffByEmail(email);
+
+    if (error || !staff) {
+      return res.json({ message: 'If the email exists, a reset link will be sent' });
+    }
+    const resetToken = generateId('rst') + Date.now();
+    
+    const resetLink = `${process.env.FRONTEND_URL || 'http://localhost:5173'}/staff/reset-password?token=${resetToken}&email=${email}`;
+
+    const emailSent = await sendEmail(
+      email,
+      staff.name,
+      null,
+      'password_reset',
+      { resetLink }
+    );
+
+    if (!emailSent) {
+      return res.status(500).json({ error: 'Failed to send reset email' });
+    }
+
+    res.json({ message: 'If the email exists, a reset link will be sent' });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to process forgot password request' });
+  }
+});
+
+// Reset Password - Using token from email
+router.post('/reset-password', async (req, res) => {
+  const { email, newPassword } = req.body;
+
+  if (!email || !newPassword) {
+    return res.status(400).json({ error: 'Email and new password are required' });
+  }
+
+  try {
+    const { data: staff, error } = await getStaffByEmail(email);
+
+    if (error || !staff) {
+      return res.status(404).json({ error: 'Staff not found' });
+    }
+    const hashedPassword = await bycrpt.hash(newPassword, 10);
+
+    // Update the password and set reset_password to true
+    const { data: updatedStaff, error: updateError } = await updateStaff(staff.id, {
+      password_hash: hashedPassword,
+      reset_password: true,
+    });
+
+    if (updateError) {
+      return res.status(500).json({ error: 'Failed to reset password' });
+    }
+    res.json({ message: 'Password reset successfully' });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to reset password' });
+  }
+});
+
+// Change Password - For logged in staff
+router.post('/change-password', authenticateToken, async (req, res) => {
+  const { currentPassword, newPassword } = req.body;
+
+  if (!currentPassword || !newPassword) {
+    return res.status(400).json({ error: 'Current password and new password are required' });
+  }
+
+  try {
+    // Get current staff
+    const { data: staff, error } = await getStaffById(req.user.id);
+
+    if (error || !staff) {
+      return res.status(404).json({ error: 'Staff not found' });
+    }
+
+    // Verify current password
+    const isPasswordValid = await bycrpt.compare(currentPassword, staff.password_hash);
+
+    if (!isPasswordValid) {
+      return res.status(401).json({ error: 'Current password is incorrect' });
+    }
+
+    // Hash the new password
+    const hashedPassword = await bycrpt.hash(newPassword, 10);
+
+    // Update the password
+    const { data: updatedStaff, error: updateError } = await updateStaff(req.user.id, {
+      password_hash: hashedPassword,
+    });
+
+    if (updateError) {
+      console.error('Error changing password:', updateError);
+      return res.status(500).json({ error: 'Failed to change password' });
+    }
+
+    res.json({ message: 'Password changed successfully' });
+  } catch (error) {
+    console.error('Change password error:', error);
+    res.status(500).json({ error: 'Failed to change password' });
+  }
+});
 
 export default router;
