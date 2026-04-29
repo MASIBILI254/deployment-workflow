@@ -1,7 +1,17 @@
 import express from 'express';
 import { supabase } from '../config/supabase.js';
+import { flutterwaveConfig } from '../config/flutterwave.js';
 import { authenticateToken, authorize } from '../middleware/auth.js';
 import { generateId } from '../utils/auth.js';
+import {
+  initializePayment,
+  verifyPayment,
+  verifyPaymentByRef,
+  updatePaymentStatus,
+  getPaymentHistory,
+  getPaymentByRef,
+  handleWebhook,
+} from '../services/paymentService.js';
 
 const router = express.Router();
 
@@ -75,7 +85,7 @@ router.post('/plans', authenticateToken, authorize('org_admin'), async (req, res
 });
 
 // create organization subscription
-router.post('/subscribe', authenticateToken, authorize('super_admin', 'org_admin'), async (req, res) => {
+router.post('/subscribe', authenticateToken, authorize('org_admin'), async (req, res) => {
   const { planId } = req.body;
 
   if (!planId) {
@@ -175,5 +185,317 @@ router.get('/info/:orgId', authenticateToken, authorize( 'org_admin'), async (re
   res.json(billingInfo);
 });
 
+// Initialize payment for subscription
+router.post('/initiate-payment', authenticateToken, authorize('org_admin'), async (req, res) => {
+  const { planId } = req.body;
+
+  if (!planId) {
+    return res.status(400).json({ error: 'Plan ID is required' });
+  }
+
+  const orgId = req.user.organizationId;
+
+  try {
+    // Get organization details
+    const { data: organization, error: orgError } = await supabase
+      .from('organizations')
+      .select('*')
+      .eq('id', orgId)
+      .single();
+
+    if (orgError || !organization) {
+      return res.status(404).json({ error: 'Organization not found' });
+    }
+
+    // Get plan details
+    const { data: plan, error: planError } = await supabase
+      .from('subscription_plans')
+      .select('*')
+      .eq('id', planId)
+      .eq('is_active', true)
+      .single();
+
+    if (planError || !plan) {
+      return res.status(404).json({ error: 'Plan not found or inactive' });
+    }
+
+    // Get staff details for customer info
+    const { data: staff, error: userError } = await supabase
+      .from('staff')
+      .select('*')
+      .eq('id', req.user.id)
+      .single();
+
+    if (userError || !staff) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+// Parse pricing FIRST
+const pricing = typeof plan.pricing === 'string'
+  ? JSON.parse(plan.pricing)
+  : plan.pricing;
+
+// Extract amount safely
+let amount = 0;
+
+if (Array.isArray(pricing)) {
+  const monthlyPlan = pricing.find(p => p.billing_cycle === 'monthly');
+  const yearlyPlan = pricing.find(p => p.billing_cycle === 'yearly');
+
+  amount = monthlyPlan?.amount || yearlyPlan?.amount || 0;
+} else {
+  amount = pricing.monthly || pricing.yearly || 0;
+}
+
+// Validate amount
+if (amount <= 0) {
+  return res.status(400).json({ error: 'Invalid plan pricing' });
+}
+
+    // Initialize Flutterwave payment
+    const paymentResult = await initializePayment({
+      amount,
+      currency: plan.currency || 'NGN',
+      email: staff.email,
+      name: staff.name,
+      phone: staff.phone || '',
+      organizationId: orgId,
+      organizationName: organization.name,
+      planId,
+      planName: plan.name,
+      description: `Subscription payment for ${plan.name} plan`,
+      callbackUrl: `${process.env.FRONTEND_URL || 'http://localhost:5173'}/billing/payment-callback`,
+    });
+
+    if (!paymentResult.success) {
+      return res.status(500).json({ error: paymentResult.error });
+    }
+
+    res.json({
+      success: true,
+      paymentLink: paymentResult.data.link,
+      txRef: paymentResult.data.txRef,
+    });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to initiate payment' });
+  }
+});
+
+// Verify payment callback
+router.post('/verify-payment', authenticateToken, authorize('org_admin'), async (req, res) => {
+  const { txRef } = req.body;
+
+  if (!txRef) {
+    return res.status(400).json({ error: 'Transaction reference is required' });
+  }
+
+  const orgId = req.user.organizationId;
+
+  try {
+    // Verify payment with Flutterwave
+    const verificationResult = await verifyPaymentByRef(txRef);
+
+    if (!verificationResult.success) {
+      return res.status(400).json({ error: verificationResult.error });
+    }
+
+    const transaction = verificationResult.data;
+
+    // Check if payment was successful
+    if (transaction.status === 'successful') {
+      // Update payment status in database
+      await updatePaymentStatus(txRef, 'successful', transaction.flwRef);
+
+      // Get payment record to get plan info
+      const paymentRecord = await getPaymentByRef(txRef);
+      
+      if (paymentRecord.success && paymentRecord.data) {
+        const { planId } = paymentRecord.data;
+
+        // Check if organization already has a subscription
+        const { data: existingSub } = await supabase
+          .from('organization_subscriptions')
+          .select('*')
+          .eq('organization_id', orgId)
+          .maybeSingle();
+
+        if (existingSub) {
+          // Update existing subscription
+          await supabase
+            .from('organization_subscriptions')
+            .update({
+              plan_id: planId,
+              status: 'active',
+              start_date: new Date(),
+              end_date: new Date(new Date().setMonth(new Date().getMonth() + 12)),
+              auto_renew: true,
+              updated_at: new Date(),
+            })
+            .eq('organization_id', orgId);
+        } else {
+          // Create new subscription
+          await supabase
+            .from('organization_subscriptions')
+            .insert([{
+              id: generateId('sub'),
+              organization_id: orgId,
+              plan_id: planId,
+              status: 'active',
+              start_date: new Date(),
+              end_date: new Date(new Date().setMonth(new Date().getMonth() + 12)),
+              auto_renew: true,
+            }]);
+        }
+      }
+
+      res.json({
+        success: true,
+        message: 'Payment verified and subscription activated',
+        transaction,
+      });
+    } else {
+      // Update payment status to failed
+      await updatePaymentStatus(txRef, 'failed');
+      
+      res.status(400).json({ 
+        error: 'Payment not successful', 
+        status: transaction.status 
+      });
+    }
+  } catch (error) {
+    console.error('Error verifying payment:', error);
+    res.status(500).json({ error: 'Failed to verify payment' });
+  }
+});
+
+// Get payment history
+router.get('/payments', authenticateToken, authorize('org_admin'), async (req, res) => {
+  const orgId = req.user.organizationId;
+  const { limit = 20 } = req.query;
+
+  try {
+    const result = await getPaymentHistory(orgId, parseInt(limit));
+
+    if (!result.success) {
+      return res.status(500).json({ error: result.error });
+    }
+
+    res.json({
+      success: true,
+      payments: result.data,
+    });
+  } catch (error) {
+    console.error('Error fetching payment history:', error);
+    res.status(500).json({ error: 'Failed to fetch payment history' });
+  }
+});
+
+// Flutterwave webhook endpoint
+router.post('/webhook', async (req, res) => {
+  try {
+    const signature = req.headers['verif-hash'];
+    
+    // Verify webhook signature (optional but recommended)
+    if (signature !== flutterwaveConfig.secretKey) {
+      // In production, use the actual webhook secret
+      const secretHash = process.env.FLUTTERWAVE_WEBHOOK_SECRET;
+      if (signature !== secretHash) {
+        console.log('Invalid webhook signature');
+        return res.status(401).json({ error: 'Invalid signature' });
+      }
+    }
+
+    const { event, data } = req.body;
+
+    // Handle the webhook
+    const result = await handleWebhook(event, data);
+
+    if (result.success) {
+      console.log('Webhook handled successfully:', event);
+      res.json({ success: true });
+    } else {
+      res.status(500).json({ error: 'Webhook处理失败' });
+    }
+  } catch (error) {
+    console.error('Webhook error:', error);
+    res.status(500).json({ error: 'Webhook processing failed' });
+  }
+});
+
+// Cancel subscription
+router.post('/cancel-subscription', authenticateToken, authorize('org_admin'), async (req, res) => {
+  const orgId = req.user.organizationId;
+
+  try {
+    const { data: subscription, error } = await supabase
+      .from('organization_subscriptions')
+      .select('*')
+      .eq('organization_id', orgId)
+      .eq('status', 'active')
+      .maybeSingle();
+
+    if (error) {
+      console.error('Error fetching subscription:', error);
+      return res.status(500).json({ error: 'Failed to fetch subscription' });
+    }
+
+    if (!subscription) {
+      return res.status(404).json({ error: 'No active subscription found' });
+    }
+
+    // Update subscription to cancel
+    const { data: updatedSub, error: updateError } = await supabase
+      .from('organization_subscriptions')
+      .update({
+        auto_renew: false,
+        status: 'cancelled',
+        updated_at: new Date(),
+      })
+      .eq('organization_id', orgId)
+      .select()
+      .single();
+
+    if (updateError) {
+      return res.status(500).json({ error: 'Failed to cancel subscription' });
+    }
+
+    res.json({
+      success: true,
+      message: 'Subscription cancelled successfully',
+      subscription: updatedSub,
+    });
+  } catch (error) {
+    console.error('Error cancelling subscription:', error);
+    res.status(500).json({ error: 'Failed to cancel subscription' });
+  }
+});
+
+// Check payment status
+router.get('/payment-status/:txRef', authenticateToken, authorize('org_admin'), async (req, res) => {
+  const { txRef } = req.params;
+
+  try {
+    const orgId = req.user.organizationId;
+    if(orgId !== req.user.organizationId) {
+      return res.status(403).json({ error: 'Unauthorized' });
+    }
+    const result = await getPaymentByRef(txRef);
+
+    if (!result.success) {
+      return res.status(500).json({ error: result.error });
+    }
+
+    if (!result.data) {
+      return res.status(404).json({ error: 'Payment not found' });
+    }
+
+    res.json({
+      success: true,
+      payment: result.data,
+    });
+  } catch (error) {
+    console.error('Error fetching payment status:', error);
+    res.status(500).json({ error: 'Failed to fetch payment status' });
+  }
+});
 
 export default router;
