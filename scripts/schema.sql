@@ -160,6 +160,26 @@ CREATE TABLE IF NOT EXISTS organization_subscriptions (
   FOREIGN KEY (plan_id) REFERENCES subscription_plans(id)
 );
 
+-- Payments table for Flutterwave integration
+CREATE TABLE IF NOT EXISTS payments (
+  id VARCHAR(50) PRIMARY KEY,
+  organization_id VARCHAR(50) NOT NULL,
+  plan_id VARCHAR(50),
+  tx_ref VARCHAR(100) UNIQUE NOT NULL,
+  flw_ref VARCHAR(100),
+  amount DECIMAL(10, 2) NOT NULL,
+  currency VARCHAR(10) DEFAULT 'NGN',
+  status VARCHAR(50) DEFAULT 'pending',
+  plan_name VARCHAR(255),
+  payment_method VARCHAR(50),
+  customer_email VARCHAR(255),
+  customer_name VARCHAR(255),
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (organization_id) REFERENCES organizations(id),
+  FOREIGN KEY (plan_id) REFERENCES subscription_plans(id)
+);
+
 -- Create indexes for better performance
 CREATE INDEX idx_users_email ON users(email);
 CREATE INDEX idx_users_organization ON users(organization_id);
