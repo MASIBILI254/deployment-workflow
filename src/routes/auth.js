@@ -42,6 +42,7 @@ const isPasswordValid = await comparePassword(password, user.password_hash);
     avatar: user.avatar,
     createdAt: user.created_at,
     lastLoginAt: user.last_login_at,
+    reset_password: user.reset_password,
   };
 
   res.json({ message: 'Login successful', user: userData,token: token });
@@ -74,7 +75,6 @@ router.post('/register', async (req, res) => {
   });
 
   if (error) {
-     console.log('Error creating user:', error);
     return res.status(500).json({ error: 'Failed to create user' });
    
   }

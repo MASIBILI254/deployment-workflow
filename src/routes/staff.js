@@ -52,59 +52,71 @@ router.get('/:id', authenticateToken, async (req, res) => {
 });
 
 // Create staff
-router.post('/add', authenticateToken, authorize('super_admin', 'org_admin'), async (req, res) => {
+router.post('/add', authenticateToken, authorize('super_admin', 'org_admin'), async (req, res, next) => {
   const { name, email, role, organizationId, branchId, counterId } = req.body;
 
   if (!name || !email || !role) {
     return res.status(400).json({ error: 'Name, email, and role required' });
   }
-  //check if email already exists
+
   const { data: existingStaff } = await getStaffByEmail(email);
   if (existingStaff) {
     return res.status(400).json({ error: 'Email already in use' });
   }
 
+  const orgId = req.user.organizationId;
 
-  const orgId = organizationId || req.user.organizationId;
-
-  if (req.user.organizationId !== orgId && req.user.role !== 'super_admin') {
+  if (req.user.organizationId !== orgId) {
     return res.status(403).json({ error: 'Unauthorized' });
   }
+
   try {
     const staffId = generateId('staff');
-    //plain password generation
     const plainPassword = genertePassword();
-    //hashing the password
     const hashedPassword = await bycrpt.hash(plainPassword, 10);
-     //send email with credentials
-    await sendEmail(email, name, plainPassword);
-    //save staff to database
-     const { data: staff, error } = await createStaff({
+    const loginLink = `${process.env.BACKEND_URL}/auth/login`;
+
+    // 1. Save staff FIRST
+    const { data: staff, error } = await createStaff({
       id: staffId,
       name,
       email,
       role,
-      password_hash:hashedPassword,
-      organization_id:orgId,
-      branch_id:branchId,
-      counter_id:counterId,
+      password_hash: hashedPassword,
+      organization_id: orgId,
+      branch_id: branchId,
+      counter_id: counterId,
       status: 'active',
       created_at: new Date().toISOString(),
     });
-    if (error) {
-      console.error('Error creating staff:', error);
-     return res.status(500).json({ error: error.message });
-    }
-   console.log(plainPassword)
-    res.status(201).json(staff);
 
-    
+    if (error) {
+      return res.status(500).json({ error: error.message });
+    }
+
+    // 2. Send email AFTER saving
+    const emailSent = await sendEmail(email, name,plainPassword,null, { loginLink });
+
+    if (!emailSent) {
+      // Optional: still return success but warn
+      return res.status(201).json({
+        staff,
+        warning: 'Staff created but email failed to send'
+      });
+    }
+
+    console.log(plainPassword);
+
+    // 3. Single response here
+    return res.status(201).json({
+      message: 'Staff created successfully',
+      staff
+    });
+
   } catch (error) {
-    console.error('Error creating staff:', error);
-    return res.status(500).json({ error: 'Failed to create staff' });
-    
+    console.error('Create staff error:', error);
+    return next(error); // let errorHandler handle it
   }
- 
 });
 
 // Update staff
@@ -169,7 +181,7 @@ router.post('/forgot-password', async (req, res) => {
     }
     const resetToken = generateId('rst') + Date.now();
     
-    const resetLink = `${process.env.FRONTEND_URL || 'http://localhost:5173'}/staff/reset-password?token=${resetToken}&email=${email}`;
+    const resetLink = `${process.env.BACKEND_URL}/staff/reset-password`;
 
     const emailSent = await sendEmail(
       email,
@@ -214,7 +226,7 @@ router.post('/reset-password', async (req, res) => {
     if (updateError) {
       return res.status(500).json({ error: 'Failed to reset password' });
     }
-    res.json({ message: 'Password reset successfully' });
+    res.json({ message: 'Password reset successfully', updatedStaff });
   } catch (error) {
     res.status(500).json({ error: 'Failed to reset password' });
   }
@@ -256,9 +268,8 @@ router.post('/change-password', authenticateToken, async (req, res) => {
       return res.status(500).json({ error: 'Failed to change password' });
     }
 
-    res.json({ message: 'Password changed successfully' });
+    res.json({ message: 'Password changed successfully', updatedStaff });
   } catch (error) {
-    console.error('Change password error:', error);
     res.status(500).json({ error: 'Failed to change password' });
   }
 });

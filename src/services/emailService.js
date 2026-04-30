@@ -26,6 +26,9 @@ export const sendEmail = async (email, name, password, type = 'welcome', extras 
           <p>Your account has been created successfully.</p>
           <p><strong>Email:</strong> ${email}</p>
           <p><strong>Password:</strong> ${password}</p>
+          <p><a href="${extras.loginLink}" style="background-color: #4F46E5; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; display: inline-block;">Login</a></p>
+          <p>Or copy and paste this link in your browser:</p>
+          <p>${extras.loginLink}</p>
           <p>Please login and change your password immediately.</p>
         `;
     }
