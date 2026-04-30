@@ -81,7 +81,7 @@ router.post('/plans', authenticateToken, authorize('org_admin'), async (req, res
   } catch (error) {
     res.status(500).json({ error: 'Failed to create subscription plan' });
   }
-  
+
 });
 
 // create organization subscription
@@ -157,10 +157,10 @@ router.post('/subscribe', authenticateToken, authorize('org_admin'), async (req,
 });
 
 // Get billing info for the organization
-router.get('/info/:orgId', authenticateToken, authorize( 'org_admin'), async (req, res) => {
+router.get('/info/:orgId', authenticateToken, authorize('org_admin'), async (req, res) => {
   const { organizationId } = req.query;
 
-  const orgId =  req.user.organizationId;
+  const orgId = req.user.organizationId;
 
   if (req.user.organizationId !== orgId) {
     return res.status(403).json({ error: 'Unauthorized' });
@@ -181,8 +181,8 @@ router.get('/info/:orgId', authenticateToken, authorize( 'org_admin'), async (re
     return res.status(500).json({ error: 'Failed to fetch billing info' });
   }
   if (!billingInfo) {
-  return res.status(404).json({ message: "No billing info found" });
-}
+    return res.status(404).json({ message: "No billing info found" });
+  }
 
   res.json(billingInfo);
 });
@@ -231,27 +231,27 @@ router.post('/initiate-payment', authenticateToken, authorize('org_admin'), asyn
     if (userError || !staff) {
       return res.status(404).json({ error: 'User not found' });
     }
-// Parse pricing FIRST
-const pricing = typeof plan.pricing === 'string'
-  ? JSON.parse(plan.pricing)
-  : plan.pricing;
+    // Parse pricing FIRST
+    const pricing = typeof plan.pricing === 'string'
+      ? JSON.parse(plan.pricing)
+      : plan.pricing;
 
-// Extract amount safely
-let amount = 0;
+    // Extract amount safely
+    let amount = 0;
 
-if (Array.isArray(pricing)) {
-  const monthlyPlan = pricing.find(p => p.billing_cycle === 'monthly');
-  const yearlyPlan = pricing.find(p => p.billing_cycle === 'yearly');
+    if (Array.isArray(pricing)) {
+      const monthlyPlan = pricing.find(p => p.billing_cycle === 'monthly');
+      const yearlyPlan = pricing.find(p => p.billing_cycle === 'yearly');
 
-  amount = monthlyPlan?.amount || yearlyPlan?.amount || 0;
-} else {
-  amount = pricing.monthly || pricing.yearly || 0;
-}
+      amount = monthlyPlan?.amount || yearlyPlan?.amount || 0;
+    } else {
+      amount = pricing.monthly || pricing.yearly || 0;
+    }
 
-// Validate amount
-if (amount <= 0) {
-  return res.status(400).json({ error: 'Invalid plan pricing' });
-}
+    // Validate amount
+    if (amount <= 0) {
+      return res.status(400).json({ error: 'Invalid plan pricing' });
+    }
 
     // Initialize Flutterwave payment
     const paymentResult = await initializePayment({
@@ -309,7 +309,7 @@ router.post('/verify-payment', authenticateToken, authorize('org_admin'), async 
 
       // Get payment record to get plan info
       const paymentRecord = await getPaymentByRef(txRef);
-      
+
       if (paymentRecord.success && paymentRecord.data) {
         const { planId } = paymentRecord.data;
 
@@ -357,10 +357,10 @@ router.post('/verify-payment', authenticateToken, authorize('org_admin'), async 
     } else {
       // Update payment status to failed
       await updatePaymentStatus(txRef, 'failed');
-      
-      res.status(400).json({ 
-        error: 'Payment not successful', 
-        status: transaction.status 
+
+      res.status(400).json({
+        error: 'Payment not successful',
+        status: transaction.status
       });
     }
   } catch (error) {
@@ -395,7 +395,7 @@ router.get('/payments', authenticateToken, authorize('org_admin'), async (req, r
 router.post('/webhook', async (req, res) => {
   try {
     const signature = req.headers['verif-hash'];
-    
+
     // Verify webhook signature (optional but recommended)
     if (signature !== flutterwaveConfig.secretKey) {
       // In production, use the actual webhook secret
@@ -477,7 +477,7 @@ router.get('/payment-status/:txRef', authenticateToken, authorize('org_admin'), 
 
   try {
     const orgId = req.user.organizationId;
-    if(orgId !== req.user.organizationId) {
+    if (orgId !== req.user.organizationId) {
       return res.status(403).json({ error: 'Unauthorized' });
     }
     const result = await getPaymentByRef(txRef);
@@ -497,6 +497,42 @@ router.get('/payment-status/:txRef', authenticateToken, authorize('org_admin'), 
   } catch (error) {
     console.error('Error fetching payment status:', error);
     res.status(500).json({ error: 'Failed to fetch payment status' });
+  }
+});
+// get oragnization paymnets
+router.get('/organization-payments', authenticateToken, authorize('org_admin'), async (req, res) => {
+  const orgId = req.user.organizationId;
+
+  if (!orgId) {
+    return res.status(403).json({ error: 'Unauthorized' });
+  }
+  try {
+    const { data: payments, error } = await supabase
+      .from('payments')
+      .select(`
+        *,
+        organizations (
+          organization_subscriptions (id, status, end_date)
+        )
+      `)
+      .eq('organization_id', orgId);
+    if (error) {
+      return res.status(500).json({ error: 'Failed to fetch organization payments' });
+    }
+    const activeSubs = (payments || []).map(p => ({
+      ...p,
+      subscriptions: (p.organizations?.organization_subscriptions || []).filter(sub =>
+        !sub.end_date || new Date(sub.end_date) > new Date()
+      )
+    }));
+    res.json({
+      success: true,
+      payments: activeSubs,
+    });
+
+  } catch (error) {
+    console.error('Error fetching organization payments:', error);
+    res.status(500).json({ error: 'Failed to fetch organization payments' });
   }
 });
 
