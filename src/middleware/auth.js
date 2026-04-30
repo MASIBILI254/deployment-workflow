@@ -24,7 +24,6 @@ export const authorize = (...roles) => {
     }
 
     if (!roles.includes(req.user.role)) {
-      console.warn(`User with role ${req.user.role} is not authorized to access this resource`);
       return res.status(403).json({ error: 'You are not authorized to access this resource' });
     }
 

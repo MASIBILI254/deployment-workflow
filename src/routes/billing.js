@@ -256,7 +256,7 @@ router.post('/initiate-payment', authenticateToken, authorize('org_admin'), asyn
     // Initialize Flutterwave payment
     const paymentResult = await initializePayment({
       amount,
-      currency: plan.currency || 'NGN',
+      currency: plan.currency || 'USD',
       email: staff.email,
       name: staff.name,
       phone: staff.phone || '',
