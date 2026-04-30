@@ -119,6 +119,7 @@ router.post('/subscribe', authenticateToken, authorize('org_admin'), async (req,
       .select('*')
       .eq('plan_id', planId)
       .eq('organization_id', orgId)
+      .eq('status', 'active')
       .maybeSingle();
     if (existingSubError && existingSubError.code !== 'PGRST116') {
       return res.status(500).json({ error: 'Failed to check existing subscription' });
@@ -172,6 +173,7 @@ router.get('/info/:orgId', authenticateToken, authorize( 'org_admin'), async (re
       organizations (id, name)
       `)
     .eq('organization_id', orgId)
+    .eq('status', 'active')
     .maybeSingle();
 
   if (error) {
