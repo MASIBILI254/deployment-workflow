@@ -386,7 +386,6 @@ router.get('/payments', authenticateToken, authorize('org_admin'), async (req, r
       payments: result.data,
     });
   } catch (error) {
-    console.error('Error fetching payment history:', error);
     res.status(500).json({ error: 'Failed to fetch payment history' });
   }
 });
@@ -396,12 +395,10 @@ router.post('/webhook', async (req, res) => {
   try {
     const signature = req.headers['verif-hash'];
 
-    // Verify webhook signature (optional but recommended)
+    // Verify webhook signature 
     if (signature !== flutterwaveConfig.secretKey) {
-      // In production, use the actual webhook secret
       const secretHash = process.env.FLUTTERWAVE_WEBHOOK_SECRET;
       if (signature !== secretHash) {
-        console.log('Invalid webhook signature');
         return res.status(401).json({ error: 'Invalid signature' });
       }
     }
@@ -412,13 +409,11 @@ router.post('/webhook', async (req, res) => {
     const result = await handleWebhook(event, data);
 
     if (result.success) {
-      console.log('Webhook handled successfully:', event);
       res.json({ success: true });
     } else {
       res.status(500).json({ error: 'Webhook处理失败' });
     }
   } catch (error) {
-    console.error('Webhook error:', error);
     res.status(500).json({ error: 'Webhook processing failed' });
   }
 });
