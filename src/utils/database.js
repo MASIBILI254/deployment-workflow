@@ -18,7 +18,14 @@ export const getUserByEmail = async (email) => {
     .maybeSingle();
   return { data, error };
 };
-
+export const getUserBYEmail = async (email) => {
+  const { data, error } = await supabase
+    .from("users")
+    .select("*")
+    .eq("email", email)
+    .maybeSingle();
+  return { data, error };
+};
 export const createUser = async (userData) => {
   const { data, error } = await supabaseService
     .from("users")

@@ -20,6 +20,9 @@ import notificationsRoutes from './routes/notifications.js';
 import billingRoutes from './routes/billing.js';
 import settingsRoutes from './routes/settings.js';
 import counterRoutes from './routes/counter.js';
+import walletRoutes from './routes/wallet.js';
+import transactionRoutes from './routes/transactions.js';
+import { handleFlutterwaveWebhook } from './services/webhookHandler.js';
 
 // Import middleware
 import errorHandler from './middleware/errorHandler.js';
@@ -30,7 +33,7 @@ const PORT = process.env.PORT;
 // Middleware
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
-// CORS configuration to allow requests from the frontend form any origin
+// CORS configuration 
 app.use(cors({
   origin: '*',
   methods: ['GET', 'POST', 'PUT', 'DELETE'],
@@ -55,6 +58,11 @@ app.use('/api/audit-logs', auditLogRoutes);
 app.use('/api/notifications', notificationsRoutes);
 app.use('/billing', billingRoutes);
 app.use('/api/settings', settingsRoutes);
+app.use('/api/wallet', walletRoutes);
+app.use('/api/transactions', transactionRoutes);
+
+// Webhook endpoint (no auth - verified by signature)
+app.post('/api/webhooks/flutterwave', handleFlutterwaveWebhook);
 
 app.use((req, res) => {
   res.status(404).json({ error: 'Route not found' });
