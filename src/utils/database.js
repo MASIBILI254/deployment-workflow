@@ -313,11 +313,12 @@ export const deleteService = async (id) => {
   return { data, error };
 };
 //get service by organization id
-export const getServiceByOrgAndBranch = async (orgId) => {
+export const getServiceByOrgAndBranch = async (orgId, branchId) => {
   const { data, error } = await supabase
     .from("services")
     .select("*")
-    .eq("organization_id", orgId);
+    .eq("organization_id", orgId)
+    .eq("branch_id", branchId);
   return { data, error };
 };
 //get service by id
