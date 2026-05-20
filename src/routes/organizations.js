@@ -6,7 +6,7 @@ import { getOrganizations, getOrganizationById, createOrganization, updateOrgani
 const router = express.Router();
 
 // Get all organizations (Super Admin only)
-router.get('/', authenticateToken, authorize('super_admin'), async (req, res) => {
+router.get('/', authenticateToken, async (req, res) => {
   const { data: organizations, error } = await getOrganizations();
 
   if (error) {
