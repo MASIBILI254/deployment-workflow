@@ -83,13 +83,13 @@ router.post('/login-user', async (req, res) => {
 
 // Register
 router.post('/register', async (req, res) => {
-  const { email, password, name, role = 'staff', organizationId } = req.body;
+  const { email, password, name, role = 'user' } = req.body;
 
   if (!email || !password || !name) {
     return res.status(400).json({ error: 'Email, password, and name required' });
   }
 
-  const { data: existingUser } = await getUserByEmail(email);
+  const { data: existingUser } = await getUserBYEmail(email);
   if (existingUser) {
     return res.status(400).json({ error: 'Email already exists' });
   }
@@ -102,13 +102,12 @@ router.post('/register', async (req, res) => {
     email,
     name,
     role,
-    organization_id: organizationId,
     password_hash: passwordHash,
     created_at: new Date().toISOString(),
   });
 
   if (error) {
-    console.error('Error creating user:', error);
+  
     return res.status(500).json({ error: 'Failed to create user' });
    
   }
@@ -119,7 +118,7 @@ router.post('/register', async (req, res) => {
     role: user.role,
     organizationId: user.organization_id,
   });
-  res.status(201).json({"user registered successfully": token});
+  res.status(201).json({"user registered successfully": user });
 });
 
 // Logout (client-side, but endpoint for audit logging)
