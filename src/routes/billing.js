@@ -12,6 +12,11 @@ import {
   getPaymentByRef,
   handleWebhook,
 } from '../services/paymentService.js';
+import {
+  getRawBodyString,
+  parseWebhookPayload,
+  validateFlutterwaveSignature,
+} from '../services/flutterwaveWebhookUtils.js';
 
 const router = express.Router();
 
@@ -391,29 +396,48 @@ router.get('/payments', authenticateToken, authorize('org_admin'), async (req, r
 });
 
 // Flutterwave webhook endpoint
-router.post('/webhook', async (req, res) => {
+router.post('/webhook', express.raw({ type: '*/*' }), async (req, res) => {
   try {
     const signature = req.headers['verif-hash'];
+    const rawBody = getRawBodyString(req.body);
 
-    // Verify webhook signature 
-    if (signature !== flutterwaveConfig.secretKey) {
-      const secretHash = process.env.FLUTTERWAVE_WEBHOOK_SECRET;
-      if (signature !== secretHash) {
-        return res.status(401).json({ error: 'Invalid signature' });
-      }
+    if (!validateFlutterwaveSignature(rawBody, signature)) {
+      return res.status(401).json({ error: 'Invalid signature' });
     }
 
-    const { event, data } = req.body;
+    const payload = parseWebhookPayload(req.body);
+    if (!payload) {
+      return res.status(400).json({ error: 'Invalid webhook payload' });
+    }
+
+    const { event, data } = payload;
+    let payloadData = data;
+
+    if (event === 'payment.completed' && data?.tx_ref) {
+      const verificationResult = await verifyPaymentByRef(data.tx_ref);
+      if (!verificationResult.success) {
+        console.error('Billing webhook verification failed:', verificationResult.error);
+        return res.status(400).json({ error: 'Transaction verification failed' });
+      }
+
+      if (verificationResult.data.status !== 'successful') {
+        console.error('Billing webhook transaction not successful:', verificationResult.data.status);
+        return res.status(400).json({ error: 'Transaction not successful' });
+      }
+
+      payloadData = verificationResult.data;
+    }
 
     // Handle the webhook
-    const result = await handleWebhook(event, data);
+    const result = await handleWebhook(event, payloadData);
 
     if (result.success) {
       res.json({ success: true });
     } else {
-      res.status(500).json({ error: 'Webhook处理失败' });
+      res.status(500).json({ error: 'Webhook processing failed' });
     }
   } catch (error) {
+    console.error('Billing webhook error:', error);
     res.status(500).json({ error: 'Webhook processing failed' });
   }
 });

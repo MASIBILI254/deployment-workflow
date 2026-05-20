@@ -1,23 +1,29 @@
-import { supabase } from '../config/supabase.js';
+import { supabase, supabaseService } from '../config/supabase.js';
 import { processPriorityWithEngine } from '../services/engineService.js';
 import { recordTransaction, calculateRevenueSplit } from '../services/financialService.js';
 import { generateId } from '../utils/auth.js';
+import { verifyPaymentByRef, updatePaymentStatus } from './paymentService.js';
+import {
+  getRawBodyString,
+  parseWebhookPayload,
+  validateFlutterwaveSignature,
+} from './flutterwaveWebhookUtils.js';
 
-/**
- * Handle Flutterwave webhook events
- * This is the critical bridge: Payment Verified → Queue Engine Triggered
- */
 export const handleFlutterwaveWebhook = async (req, res) => {
   try {
     const signature = req.headers['verif-hash'];
+    const rawBody = getRawBodyString(req.body);
 
-    if (!signature || signature !== process.env.FLUTTERWAVE_SECRET_KEY) {
+    if (!validateFlutterwaveSignature(rawBody, signature)) {
       return res.status(401).json({ error: 'Invalid signature' });
     }
 
-    const event = req.body;
+    const event = parseWebhookPayload(req.body);
+    if (!event) {
+      return res.status(400).json({ error: 'Invalid webhook payload' });
+    }
 
-    const eventType = event.event?.trim().toLowerCase();
+    const eventType = String(event.event || '').trim().toLowerCase();
     switch (eventType) {
       case 'charge.completed':
         if (event.data?.status === 'successful') {
@@ -41,20 +47,40 @@ export const handleFlutterwaveWebhook = async (req, res) => {
     return res.status(200).json({ received: true });
 
   } catch (error) {
+    console.error('handleFlutterwaveWebhook error:', error);
     return res.status(500).json({ error: 'Webhook processing failed' });
   }
 };
 const handlePaymentSuccess = async (paymentData) => {
   try {
-    const { tx_ref, amount, status, currency } = paymentData;
+    const { tx_ref, amount, status } = paymentData;
 
     if (status !== 'successful') {
       console.log('Ignoring non-success status');
       return;
     }
 
+    const verificationResult = await verifyPaymentByRef(tx_ref);
+    if (!verificationResult.success) {
+      console.error('Flutterwave verification failed:', verificationResult.error);
+      return;
+    }
+
+    const verified = verificationResult.data;
+    if (verified.status !== 'successful') {
+      console.error('Verified transaction status is not successful:', verified.status);
+      return;
+    }
+
+    if (parseFloat(verified.amount) !== parseFloat(amount)) {
+      console.error('Amount mismatch between webhook and verification payload');
+      return;
+    }
+
+    await updatePaymentStatus(verified.txRef, 'successful', verified.flwRef);
+
     // Find transaction
-    const { data: transaction, error } = await supabase
+    const { data: transaction, error } = await supabaseService
       .from('transactions')
       .select('*')
       .eq('reference', tx_ref)
@@ -71,14 +97,8 @@ const handlePaymentSuccess = async (paymentData) => {
       return;
     }
 
-    // Validate amount
-    if (parseFloat(transaction.amount) !== parseFloat(amount)) {
-      console.error('Amount mismatch');
-      return;
-    }
-
     // Update transaction
-    await supabase
+    await supabaseService
       .from('transactions')
       .update({
         status: 'COMPLETED',
@@ -158,7 +178,9 @@ const handlePaymentFailure = async (paymentData) => {
   try {
     const { tx_ref } = paymentData;
 
-    await supabase
+    await updatePaymentStatus(tx_ref, 'failed');
+
+    await supabaseService
       .from('transactions')
       .update({
         status: 'FAILED',
@@ -184,7 +206,9 @@ const handleRefund = async (paymentData) => {
 
     console.log(`💸 Refund received: ${tx_ref}`);
 
-    await supabase
+    await updatePaymentStatus(tx_ref, 'refunded');
+
+    await supabaseService
       .from('transactions')
       .update({
         status: 'REFUNDED',

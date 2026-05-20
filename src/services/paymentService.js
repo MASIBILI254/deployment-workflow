@@ -2,13 +2,6 @@ import { flutterwaveConfig, getFlutterwaveAuth } from '../config/flutterwave.js'
 import { supabase } from '../config/supabase.js';
 import { generateId } from '../utils/auth.js';
 
-console.log('Flutterwave Config:', {
-  hasPublicKey: !!flutterwaveConfig.publicKey,
-  hasSecretKey: !!flutterwaveConfig.secretKey,
-  secretKeyPrefix: flutterwaveConfig.secretKey?.substring(0, 20),
-  baseUrl: flutterwaveConfig.baseUrl,
-});
-
 export const initializePayment = async ({
   amount,
   currency = 'NGN',
@@ -58,9 +51,6 @@ export const initializePayment = async ({
     });
 
     const data = await response.json();
-    
-    console.log('Flutterwave Response Status:', response.status);
-    console.log('Flutterwave Response:', JSON.stringify(data, null, 2));
 
     // Check for specific Flutterwave errors
     if (response.status === 401) {

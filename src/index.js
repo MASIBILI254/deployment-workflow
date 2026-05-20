@@ -62,7 +62,7 @@ app.use('/api/wallet', walletRoutes);
 app.use('/api/transactions', transactionRoutes);
 
 // Webhook endpoint (no auth - verified by signature)
-app.post('/api/webhooks/flutterwave', handleFlutterwaveWebhook);
+app.post('/api/webhooks/flutterwave', express.raw({ type: '*/*' }), handleFlutterwaveWebhook);
 
 app.get('/', (req, res) => {
   res.send('Welcome to Qatalyst API Backend!');
