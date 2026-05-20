@@ -64,8 +64,8 @@ app.use('/api/transactions', transactionRoutes);
 // Webhook endpoint (no auth - verified by signature)
 app.post('/api/webhooks/flutterwave', handleFlutterwaveWebhook);
 
-app.use((req, res) => {
-  res.status(404).json({ error: 'Route not found' });
+app.get('/', (req, res) => {
+  res.send('Welcome to Qatalyst API Backend!');
 });
 
 
