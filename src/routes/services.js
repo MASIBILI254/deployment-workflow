@@ -112,11 +112,11 @@ router.delete('/:id', authenticateToken, authorize('super_admin', 'org_admin'), 
   res.json({ message: 'Service deleted' });
 });
 //get service by organization id and branch id
-router.get('/get-services-by-org-and-branch', authenticateToken,authorize('org_admin'), async (req, res) => {
+router.get('/get-services-by-org-and-branch', authenticateToken, async (req, res) => {
   const { organizationId} = req.query;
-  const orgId = organizationId || req.user.organizationId;
+  const orgId = organizationId 
 
-  if (req.user.organizationId !== orgId) {
+  if ( !orgId) {
     return res.status(403).json({ error: 'Unauthorized' });
   }
   const { data: services, error } = await getServiceByOrgAndBranch(orgId);
