@@ -39,7 +39,7 @@ router.get('/', authenticateToken, async (req, res) => {
 // book a ticket
 router.post('/add-ticket', authenticateToken, async (req, res) => {
   try {
-    const { customerName, service, priority = 'normal', branchId } = req.body;
+    const { customerName, service, priority = 'normal', branchId,organizationId } = req.body;
 
     if (!customerName || !service || !branchId) {
       return res.status(400).json({
@@ -47,17 +47,13 @@ router.post('/add-ticket', authenticateToken, async (req, res) => {
       });
     }
 
-    const orgId = req.user.organizationId;
-
     const { data: branch, error: branchError } = await getBranchById(branchId);
 
     if (branchError || !branch) {
       return res.status(400).json({ error: 'Invalid branch ID' });
     }
-
-    if (branch.organization_id !== orgId) {
-      return res.status(403).json({ error: 'Unauthorized' });
-    }
+      
+    
     const today = new Date().toISOString().split('T')[0];
 
     const { data: counters } = await supabase
@@ -106,7 +102,7 @@ router.post('/add-ticket', authenticateToken, async (req, res) => {
       priority,
       status: 'waiting',
       branch_id: branchId,
-      organization_id: orgId,
+      organization_id: branch.organization_id,
       counter: assignedCounter?.id || null,
       position: null || 0,
       created_at: new Date().toISOString(),
@@ -114,6 +110,7 @@ router.post('/add-ticket', authenticateToken, async (req, res) => {
     });
 
     if (createError) {
+      console.error('Ticket creation error:', createError);
       return res.status(500).json({ error: 'Failed to create ticket' });
     }
 
@@ -202,7 +199,7 @@ router.post('/upgrade-priority', authenticateToken, async (req, res) => {
     const { ticketId, priorityType } = req.body;
 
     // Validate input
-    const allowed = ['vip', 'vvip'];
+    const allowed = ['Regular', 'VIP', 'VVIP'];
     if (!allowed.includes(priorityType)) {
       return res.status(400).json({ error: 'Invalid priority type' });
     }
@@ -242,8 +239,9 @@ router.post('/upgrade-priority', authenticateToken, async (req, res) => {
 
     // Pricing
     const pricing = {
-      vip: 150,
-      vvip: 200
+      'Regular': 100, 
+      'VIP': 150,    
+      'VVIP':200 
     };
 
     const amount = pricing[priorityType];
@@ -271,7 +269,6 @@ router.post('/upgrade-priority', authenticateToken, async (req, res) => {
       .single();
 
     if (txError) {
-      console.error('Transaction creation failed:', txError);
       return res.status(500).json({
         error: 'Failed to create transaction',
         details: txError.message
