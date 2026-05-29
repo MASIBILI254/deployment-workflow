@@ -1,6 +1,6 @@
 import { supabase, supabaseService } from '../config/supabase.js';
 import { processPriorityWithEngine } from '../services/engineService.js';
-import { recordTransaction, calculateRevenueSplit } from '../services/financialService.js';
+import { recordTransaction, calculateRevenueSplit, recordServicePayment } from '../services/financialService.js';
 import { generateId } from '../utils/auth.js';
 import { verifyPaymentByRef, updatePaymentStatus } from './paymentService.js';
 import {
@@ -78,6 +78,52 @@ const handlePaymentSuccess = async (paymentData) => {
     }
 
     await updatePaymentStatus(verified.txRef, 'successful', verified.flwRef);
+
+    const { data: paymentRecord, error: paymentError } = await supabaseService
+      .from('payments')
+      .select('*')
+      .eq('tx_ref', tx_ref)
+      .single();
+
+    if (paymentError || !paymentRecord) {
+      console.error('Payment record not found for tx_ref:', tx_ref);
+    }
+
+    if (paymentRecord?.payment_type === 'service') {
+      const serviceId = paymentRecord.service_id || verified.meta?.serviceId;
+      const serviceName = paymentRecord.plan_name || verified.meta?.serviceName;
+      const userId = paymentRecord.user_id;
+      const organizationId = paymentRecord.organization_id;
+      const customerName = paymentRecord.customer_name || verified.customer?.name;
+      const customerEmail = paymentRecord.customer_email || verified.customer?.email;
+
+      if (!serviceId || !organizationId || !userId) {
+        console.error('Missing service payment metadata:', {
+          serviceId,
+          organizationId,
+          userId,
+        });
+      } else {
+        const servicePaymentResult = await recordServicePayment({
+          userId,
+          organizationId,
+          serviceId,
+          serviceName,
+          amount: parseFloat(verified.amount),
+          currency: verified.currency,
+          paymentMethod: 'flutterwave',
+          reference: tx_ref,
+          customerName,
+          customerEmail,
+        });
+
+        if (!servicePaymentResult.success) {
+          console.error('Failed to record service payment from webhook:', servicePaymentResult.error);
+        } else {
+          console.log(`Service payment processed by webhook for tx_ref: ${tx_ref}`);
+        }
+      }
+    }
 
     // Find transaction
     const { data: transaction, error } = await supabaseService

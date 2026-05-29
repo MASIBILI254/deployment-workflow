@@ -320,6 +320,247 @@ export const processPayout = async (organizationId, amount, bankDetails) => {
   }
 };
 
+/**
+ * Calculate service payment split (60% organization, 40% Qatalyst)
+ * Used specifically for service payments
+ */
+export const calculateServicePaymentSplit = (amount) => {
+  const organizationAmount = (amount * 60) / 100;
+  const qatalystAmount = (amount * 40) / 100;
+
+  return {
+    total: amount,
+    organizationAmount: Math.round(organizationAmount * 100) / 100,
+    qatalystAmount: Math.round(qatalystAmount * 100) / 100,
+    split: {
+      organization: 60,
+      qatalyst: 40,
+    },
+    calculatedAt: new Date().toISOString(),
+  };
+};
+
+/**
+ * Record service payment and split revenue
+ * Creates two transactions: one for organization share, one for Qatalyst share
+ */
+export const recordServicePayment = async ({
+  userId,
+  organizationId,
+  serviceId,
+  serviceName,
+  amount,
+  currency = 'NGN',
+  paymentMethod = 'flutterwave',
+  reference,
+  customerName,
+  customerEmail,
+}) => {
+  try {
+    // Calculate the split
+    const split = calculateServicePaymentSplit(amount);
+
+    // Avoid duplicate service payment recording
+    const { data: existingMaster, error: existingError } = await supabase
+      .from('transactions')
+      .select('*')
+      .eq('reference', reference)
+      .eq('type', 'SERVICE_PAYMENT')
+      .maybeSingle();
+
+    if (existingError) throw existingError;
+
+    if (existingMaster) {
+      const { data: existingOrgShare, error: existingOrgError } = await supabase
+        .from('transactions')
+        .select('*')
+        .eq('reference', `${reference}-ORG-SHARE`)
+        .maybeSingle();
+
+      if (existingOrgError) throw existingOrgError;
+
+      const { data: existingQatalystShare, error: existingQatalystError } = await supabase
+        .from('transactions')
+        .select('*')
+        .eq('reference', `${reference}-QATALYST-SHARE`)
+        .maybeSingle();
+
+      if (existingQatalystError) throw existingQatalystError;
+
+      return {
+        success: true,
+        data: {
+          masterTransaction: existingMaster,
+          organizationShare: existingOrgShare,
+          qatalystShare: existingQatalystShare,
+          split: {
+            total: split.total,
+            organizationAmount: split.organizationAmount,
+            qatalystAmount: split.qatalystAmount,
+          },
+        },
+      };
+    }
+
+    // Create master transaction for the full payment
+    const masterTxnId = generateId('txn');
+    const { data: masterTxn, error: masterError } = await supabase
+      .from('transactions')
+      .insert([
+        {
+          id: masterTxnId,
+          user_id: userId,
+          organization_id: organizationId,
+          type: 'SERVICE_PAYMENT',
+          amount: amount,
+          currency,
+          status: 'COMPLETED',
+          payment_method: paymentMethod,
+          reference,
+          description: `Service payment for: ${serviceName}`,
+          metadata: {
+            serviceId,
+            serviceName,
+            customerName,
+            customerEmail,
+            splitAmount: {
+              organization: split.organizationAmount,
+              qatalyst: split.qatalystAmount,
+            },
+          },
+          created_at: new Date().toISOString(),
+          completed_at: new Date().toISOString(),
+        },
+      ])
+      .select()
+      .single();
+
+    if (masterError) throw masterError;
+
+    // Create revenue share transaction for organization
+    const orgRevenueTxnId = generateId('txn');
+    const { data: orgTxn, error: orgError } = await supabase
+      .from('transactions')
+      .insert([
+        {
+          id: orgRevenueTxnId,
+          organization_id: organizationId,
+          type: 'REVENUE_SHARE',
+          amount: split.organizationAmount,
+          currency,
+          status: 'COMPLETED',
+          payment_method: paymentMethod,
+          reference: `${reference}-ORG-SHARE`,
+          description: `60% Revenue share from service: ${serviceName}`,
+          metadata: {
+            serviceId,
+            serviceName,
+            parentTransactionId: masterTxnId,
+            sharePercentage: 60,
+          },
+          created_at: new Date().toISOString(),
+          completed_at: new Date().toISOString(),
+        },
+      ])
+      .select()
+      .single();
+
+    if (orgError) throw orgError;
+
+    // Create revenue share transaction for Qatalyst (using system user/org id)
+    const qatalystTxnId = generateId('txn');
+    const { data: qatalystTxn, error: qatalystError } = await supabase
+      .from('transactions')
+      .insert([
+        {
+          id: qatalystTxnId,
+          type: 'REVENUE_SHARE',
+          amount: split.qatalystAmount,
+          currency,
+          status: 'COMPLETED',
+          payment_method: paymentMethod,
+          reference: `${reference}-QATALYST-SHARE`,
+          description: `40% Revenue share (Qatalyst platform) from service: ${serviceName}`,
+          metadata: {
+            serviceId,
+            serviceName,
+            parentTransactionId: masterTxnId,
+            sharePercentage: 40,
+            recipientType: 'PLATFORM',
+          },
+          created_at: new Date().toISOString(),
+          completed_at: new Date().toISOString(),
+        },
+      ])
+      .select()
+      .single();
+
+    if (qatalystError) throw qatalystError;
+
+    return {
+      success: true,
+      data: {
+        masterTransaction: masterTxn,
+        organizationShare: orgTxn,
+        qatalystShare: qatalystTxn,
+        split: {
+          total: split.total,
+          organizationAmount: split.organizationAmount,
+          qatalystAmount: split.qatalystAmount,
+        },
+      },
+    };
+  } catch (error) {
+    console.error('Record service payment error:', error);
+    return { success: false, error: error.message };
+  }
+};
+
+/**
+ * Get service payment history for organization
+ */
+export const getServicePaymentHistory = async (organizationId, filters = {}) => {
+  try {
+    let query = supabase
+      .from('transactions')
+      .select('*')
+      .eq('organization_id', organizationId)
+      .eq('type', 'SERVICE_PAYMENT')
+      .order('created_at', { ascending: false });
+
+    if (filters.status) {
+      query = query.eq('status', filters.status);
+    }
+    if (filters.limit) {
+      query = query.limit(filters.limit);
+    }
+    if (filters.startDate) {
+      query = query.gte('created_at', filters.startDate);
+    }
+    if (filters.endDate) {
+      query = query.lte('created_at', filters.endDate);
+    }
+
+    const { data, error } = await query;
+
+    if (error) throw error;
+
+    const total = (data || []).reduce((sum, t) => sum + t.amount, 0);
+
+    return {
+      success: true,
+      data: {
+        total,
+        count: data?.length || 0,
+        payments: data || [],
+      },
+    };
+  } catch (error) {
+    console.error('Get service payment history error:', error);
+    return { success: false, error: error.message };
+  }
+};
+
 export default {
   recordTransaction,
   calculateRevenueSplit,
@@ -329,5 +570,8 @@ export default {
   getOrganizationRevenue,
   getPlatformRevenue,
   processPayout,
+  calculateServicePaymentSplit,
+  recordServicePayment,
+  getServicePaymentHistory,
   REVENUE_SPLIT,
 };

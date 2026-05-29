@@ -14,10 +14,20 @@ export const initializePayment = async ({
   planName,
   description,
   callbackUrl,
+  paymentType = 'subscription',
+  metadata = {},
 }) => {
   try {
     const txRef = `TX-${generateId('tx')}-${Date.now()}`;
-    
+    const txMetadata = {
+      organizationId,
+      organizationName,
+      planId,
+      planName,
+      paymentType,
+      ...metadata,
+    };
+
     const payload = {
       tx_ref: txRef,
       amount: amount.toString(),
@@ -32,13 +42,7 @@ export const initializePayment = async ({
         title: 'Qatalyst Subscription',
         logo: `${process.env.FRONTEND_URL || 'http://localhost:5173'}/logo.png`,
       },
-      meta: {
-        organizationId,
-        organizationName,
-        planId,
-        planName,
-        paymentType: 'subscription',
-      },
+      meta: txMetadata,
     };
 
     const response = await fetch(`${flutterwaveConfig.baseUrl}/payments`, {
@@ -69,12 +73,16 @@ export const initializePayment = async ({
       await createPaymentRecord({
         id: generateId('pay'),
         organization_id: organizationId,
-        plan_id: planId,
+        user_id: metadata.userId || null,
+        service_id: paymentType === 'service' ? planId : null,
+        plan_id: paymentType === 'subscription' ? planId : null,
         tx_ref: txRef,
         amount,
         currency,
         status: 'pending',
         plan_name: planName,
+        payment_type: paymentType,
+        metadata: txMetadata,
         customer_email: email,
         customer_name: name,
         flw_ref: null,
@@ -156,6 +164,7 @@ export const verifyPayment = async (transactionId) => {
  */
 export const verifyPaymentByRef = async (txRef) => {
   try {
+    console.log("Searching payment with tx_ref:", txRef);
     const response = await fetch(
       `${flutterwaveConfig.baseUrl}/transactions/verify_by_reference?tx_ref=${txRef}`,
       {

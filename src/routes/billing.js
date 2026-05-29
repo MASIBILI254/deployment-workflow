@@ -288,7 +288,7 @@ router.post('/initiate-payment', authenticateToken, authorize('org_admin'), asyn
 });
 
 // Verify payment callback
-router.post('/verify-payment', authenticateToken, authorize('org_admin'), async (req, res) => {
+router.post('/verify-payment', authenticateToken,  async (req, res) => {
   const { txRef } = req.body;
 
   if (!txRef) {
