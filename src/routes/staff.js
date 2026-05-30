@@ -74,7 +74,7 @@ router.post('/add', authenticateToken, authorize('super_admin', 'org_admin'), as
     const staffId = generateId('staff');
     const plainPassword = genertePassword();
     const hashedPassword = await bycrpt.hash(plainPassword, 10);
-    const loginLink = `${process.env.BACKEND_URL}/auth/login`;
+    const loginLink = `${process.env.DASHBOARD_URL}/login`;
 
     // 1. Save staff FIRST
     const { data: staff, error } = await createStaff({
