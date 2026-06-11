@@ -104,9 +104,6 @@ router.post('/add', authenticateToken, authorize('super_admin', 'org_admin'), as
         warning: 'Staff created but email failed to send'
       });
     }
-
-    console.log(plainPassword);
-
     // 3. Single response here
     return res.status(201).json({
       message: 'Staff created successfully',

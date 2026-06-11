@@ -22,6 +22,8 @@ export const processPriorityWithEngine = async ({
 }) => {
   try {
     // Build the request payload per API contract
+    const queueSnapshot = await getQueueSnapshot(queueId);
+
     const requestPayload = {
       action: 'APPLY_PRIORITY',
       data: {
@@ -36,10 +38,11 @@ export const processPriorityWithEngine = async ({
           restricted: constraints.restricted || false,
         },
         metadata: {
-          payment_verified: metadata.paymentVerified || true,
+          payment_verified: metadata?.paymentVerified ?? true,
           request_time: new Date().toISOString(),
           ...metadata,
         },
+        queue_snapshot: queueSnapshot,
       },
     };
 
@@ -88,13 +91,36 @@ export const processPriorityWithEngine = async ({
   } catch (error) {
     console.error('Queue Engine communication error:', error);
 
-    // Fallback: If engine is unavailable, apply basic priority logic locally
-    // This ensures the system works even without the Go engine
-    return applyLocalPriorityLogic({
-      priorityType,
-      currentPosition,
-      constraints,
-    });
+    return {
+      success: false,
+      reason: 'ENGINE_UNAVAILABLE',
+      message: `Unable to connect to Queue Engine: ${error.message}`,
+    };
+  }
+};
+
+const getQueueSnapshot = async (queueId) => {
+  try {
+    const { data, error } = await supabase
+      .from('tickets')
+      .select('id, position, priority')
+      .eq('branch_id', queueId)
+      .eq('status', 'waiting')
+      .order('position', { ascending: true });
+
+    if (error) {
+      console.error('Failed to load queue snapshot:', error);
+      return [];
+    }
+
+    return (data || []).map((ticket) => ({
+      ticket_id: ticket.id,
+      position: ticket.position || 0,
+      priority: ticket.priority || 'normal',
+    }));
+  } catch (error) {
+    console.error('Queue snapshot query error:', error);
+    return [];
   }
 };
 
@@ -105,15 +131,19 @@ export const joinQueueWithEngine = async ({
   userId,
   queueId,
   ticketId,
+  priority = 'normal',
   timestamp,
 }) => {
   try {
+    const queueSnapshot = await getQueueSnapshot(queueId);
     const requestPayload = {
       action: 'JOIN_QUEUE',
       data: {
         user_id: userId,
         queue_id: queueId,
         ticket_id: ticketId,
+        priority,
+        queue_snapshot: queueSnapshot,
         timestamp: timestamp || new Date().toISOString(),
       },
     };
@@ -147,9 +177,11 @@ export const joinQueueWithEngine = async ({
 
   } catch (error) {
     console.error('Join queue engine error:', error);
-    
-    // Fallback: assign position locally
-    return assignLocalPosition(queueId);
+    return {
+      success: false,
+      reason: 'ENGINE_UNAVAILABLE',
+      message: `Unable to connect to Queue Engine: ${error.message}`,
+    };
   }
 };
 

@@ -71,6 +71,118 @@ export const calculateRevenueSplit = (amount, organizationId) => {
   };
 };
 
+export const recordPriorityRevenueSplit = async ({
+  transactionId,
+  organizationId,
+  userId,
+  ticketId,
+  amount,
+  currency = 'NGN',
+  paymentMethod = 'flutterwave',
+  reference,
+  priorityType,
+}) => {
+  try {
+    const split = calculateRevenueSplit(amount);
+
+    const orgReference = `${reference}-ORG-SHARE`;
+    const qatalystReference = `${reference}-QATALYST-SHARE`;
+
+    const { data: existingOrg, error: existingOrgError } = await supabase
+      .from('transactions')
+      .select('*')
+      .eq('reference', orgReference)
+      .maybeSingle();
+    if (existingOrgError) throw existingOrgError;
+
+    const { data: existingQatalyst, error: existingQatalystError } = await supabase
+      .from('transactions')
+      .select('*')
+      .eq('reference', qatalystReference)
+      .maybeSingle();
+    if (existingQatalystError) throw existingQatalystError;
+
+    if (existingOrg && existingQatalyst) {
+      return {
+        success: true,
+        data: {
+          organizationShare: existingOrg,
+          qatalystShare: existingQatalyst,
+          split,
+        },
+      };
+    }
+
+    const orgTxnId = generateId('txn');
+    const { data: orgTxn, error: orgError } = await supabase
+      .from('transactions')
+      .insert([
+        {
+          id: orgTxnId,
+          user_id: userId,
+          organization_id: organizationId,
+          ticket_id: ticketId,
+          type: 'REVENUE_SHARE',
+          amount: split.organizationAmount,
+          currency,
+          status: 'COMPLETED',
+          payment_method: paymentMethod,
+          reference: orgReference,
+          description: `70% revenue share for priority purchase ${priorityType}`,
+          metadata: {
+            parentTransactionId: transactionId,
+            priorityType,
+            sharePercentage: 70,
+          },
+          created_at: new Date().toISOString(),
+          completed_at: new Date().toISOString(),
+        },
+      ])
+      .select()
+      .single();
+    if (orgError) throw orgError;
+
+    const qatalystTxnId = generateId('txn');
+    const { data: qatalystTxn, error: qatalystError } = await supabase
+      .from('transactions')
+      .insert([
+        {
+          id: qatalystTxnId,
+          type: 'REVENUE_SHARE',
+          amount: split.qatalystAmount,
+          currency,
+          status: 'COMPLETED',
+          payment_method: paymentMethod,
+          reference: qatalystReference,
+          description: `30% platform revenue share for priority purchase ${priorityType}`,
+          metadata: {
+            parentTransactionId: transactionId,
+            priorityType,
+            sharePercentage: 30,
+            recipientType: 'PLATFORM',
+          },
+          created_at: new Date().toISOString(),
+          completed_at: new Date().toISOString(),
+        },
+      ])
+      .select()
+      .single();
+    if (qatalystError) throw qatalystError;
+
+    return {
+      success: true,
+      data: {
+        organizationShare: orgTxn,
+        qatalystShare: qatalystTxn,
+        split,
+      },
+    };
+  } catch (error) {
+    console.error('Record priority revenue split error:', error);
+    return { success: false, error: error.message };
+  }
+};
+
 /**
  * Get wallet for a user (create if doesn't exist)
  */

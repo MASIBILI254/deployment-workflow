@@ -2,6 +2,8 @@ import express from 'express';
 import { authenticateToken, authorize } from '../middleware/auth.js';
 import { generateId } from '../utils/auth.js';
 import { initializePayment } from '../services/paymentService.js';
+import { joinQueueWithEngine } from '../services/engineService.js';
+import { checkQueueRestrictions, checkSubscriptionLimits, checkRateLimit, checkGlobalRateLimit } from '../middleware/rateLimiter.js';
 import { getTickets, createTicket, updateTicket, getBranchById } from '../utils/database.js';
 import { supabase } from '../config/supabase.js';
 
@@ -104,7 +106,6 @@ router.post('/add-ticket', authenticateToken, async (req, res) => {
       branch_id: branchId,
       organization_id: branch.organization_id,
       counter: assignedCounter?.id || null,
-      position: null || 0,
       created_at: new Date().toISOString(),
       date: today,
     });
@@ -114,45 +115,31 @@ router.post('/add-ticket', authenticateToken, async (req, res) => {
       return res.status(500).json({ error: 'Failed to create ticket' });
     }
 
-    let enginePosition = null;
+    const engineResult = await joinQueueWithEngine({
+      userId: req.user.id,
+      queueId: branchId,
+      ticketId,
+      priority,
+      timestamp: new Date().toISOString(),
+    });
 
-    try {
-      const engineRes = await fetch(`${process.env.QUEUE_ENGINE_URL}/engine/process`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'JOIN_QUEUE',
-          data: {
-            user_id: req.user.id,
-            queue_id: branchId,
-            ticket_id: ticketId,
-            priority: priority,
-            timestamp: new Date().toISOString()
-          }
-        }),
-      });
-
-      const engineData = await engineRes.json();
-
-      if (engineData.status === 'success') {
-        enginePosition = engineData.data.new_position;
-
-        await supabase
-          .from('tickets')
-          .update({ position: enginePosition })
-          .eq('id', ticketId);
-      } else {
-        console.error('Engine rejected:', engineData);
-      }
-
-    } catch (engineError) {
-      console.error('Queue engine error:', engineError.message);
+    if (!engineResult.success) {
+      console.error('Queue engine error:', engineResult.message || engineResult.reason);
+      return res.status(503).json({ error: 'Queue engine unavailable. Please try again later.' });
     }
-    return res.status(201).json({
+
+    const enginePosition = engineResult.data.position;
+    await supabase
+      .from('tickets')
+      .update({ position: enginePosition })
+      .eq('id', ticketId);
+
+    return res.json({
       ...ticket,
+      position: enginePosition,
       queue_position: enginePosition,
-      counter_number: assignedCounter?.name || 'To be assigned',
-      message: 'Ticket created successfully'
+      estimated_wait: calculateEstimatedWait(enginePosition, priority),
+      counter: assignedCounter ? { name: assignedCounter.name } : null,
     });
 
   } catch (error) {
@@ -199,7 +186,7 @@ router.post('/upgrade-priority', authenticateToken, async (req, res) => {
     const { ticketId, priorityType } = req.body;
 
     // Validate input
-    const allowed = ['Regular', 'VIP', 'VVIP'];
+    const allowed = ['VIP', 'VVIP'];
     if (!allowed.includes(priorityType)) {
       return res.status(400).json({ error: 'Invalid priority type' });
     }
@@ -216,6 +203,25 @@ router.post('/upgrade-priority', authenticateToken, async (req, res) => {
       return res.status(404).json({ error: 'Ticket not found' });
     }
 
+    if (ticket.status !== 'waiting') {
+      return res.status(400).json({ error: 'Only waiting tickets can be upgraded for priority' });
+    }
+
+    const queueRestrictions = await checkQueueRestrictions(ticket.branch_id);
+    if (queueRestrictions.restricted) {
+      return res.status(403).json({ error: queueRestrictions.message || 'Priority is disabled for this queue' });
+    }
+
+    
+    const rateLimit = await checkRateLimit(req.user.id, priorityType);
+    if (!rateLimit.allowed) {
+      return res.status(429).json({ error: rateLimit.message, retryAfter: rateLimit.retryAfter });
+    }
+
+    const globalLimit = await checkGlobalRateLimit(req.user.id);
+    if (!globalLimit.allowed) {
+      return res.status(429).json({ error: globalLimit.message, retryAfter: globalLimit.retryAfter });
+    }
 
     // Check for existing pending transaction
     const { data: existing, error: existingError } = await supabase
@@ -259,6 +265,7 @@ router.post('/upgrade-priority', authenticateToken, async (req, res) => {
         status: 'PENDING',
         user_id: req.user.id,
         ticket_id: ticketId,
+        organization_id: ticket.organization_id,
         metadata: {
           priority_type: priorityType,
           queue_id: ticket.branch_id

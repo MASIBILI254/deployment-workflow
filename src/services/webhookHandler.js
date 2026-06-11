@@ -1,6 +1,7 @@
 import { supabase, supabaseService } from '../config/supabase.js';
 import { processPriorityWithEngine } from '../services/engineService.js';
-import { recordTransaction, calculateRevenueSplit, recordServicePayment } from '../services/financialService.js';
+import { recordTransaction, calculateRevenueSplit, recordServicePayment, recordPriorityRevenueSplit } from '../services/financialService.js';
+import { checkQueueRestrictions } from '../middleware/rateLimiter.js';
 import { generateId } from '../utils/auth.js';
 import { verifyPaymentByRef, updatePaymentStatus } from './paymentService.js';
 import {
@@ -182,6 +183,8 @@ const processPriorityUpgrade = async (transaction, paymentData) => {
     const priorityType = paymentData.amount >= 200 ? 'VVIP' : 'VIP';
     const boost = priorityType === 'VVIP' ? 5 : 3;
 
+    const queueRestrictions = await checkQueueRestrictions(ticket.branch_id);
+
     const result = await processPriorityWithEngine({
       userId: user_id,
       queueId: ticket.branch_id,
@@ -191,7 +194,7 @@ const processPriorityUpgrade = async (transaction, paymentData) => {
       constraints: {
         maxBoost: boost,
         priorityWindow: 20,
-        restricted: false,
+        restricted: queueRestrictions.restricted,
       },
       metadata: {
         txRef: paymentData.tx_ref,
@@ -199,20 +202,37 @@ const processPriorityUpgrade = async (transaction, paymentData) => {
       },
     });
 
-    if (result.success) {
-      await supabase
-        .from('tickets')
-        .update({
-          priority: priorityType.toLowerCase(),
-          position: result.data.new_position,
-          priority_upgraded_at: new Date().toISOString(),
-        })
-        .eq('id', ticket_id);
-
-      console.log(`Priority upgraded: ${ticket_id}`);
-    } else {
-      console.error('Engine rejected upgrade:', result.reason);
+    if (!result.success) {
+      console.error('Engine rejected upgrade:', result.reason, result.message);
+      return;
     }
+
+    const splitResult = await recordPriorityRevenueSplit({
+      transactionId: transaction.id,
+      organizationId: organization_id,
+      userId: user_id,
+      ticketId: ticket_id,
+      amount: parseFloat(paymentData.amount),
+      currency: paymentData.currency || 'NGN',
+      paymentMethod: 'flutterwave',
+      reference: transaction.reference || paymentData.tx_ref,
+      priorityType,
+    });
+
+    if (!splitResult.success) {
+      console.error('Priority revenue split could not be recorded:', splitResult.error);
+    }
+
+    await supabase
+      .from('tickets')
+      .update({
+        priority: priorityType.toLowerCase(),
+        position: result.data.new_position,
+        priority_upgraded_at: new Date().toISOString(),
+      })
+      .eq('id', ticket_id);
+
+    console.log(`Priority upgraded: ${ticket_id}`);
 
   } catch (error) {
     console.error('processPriorityUpgrade error:', error);
