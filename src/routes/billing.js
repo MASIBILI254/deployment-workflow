@@ -162,7 +162,7 @@ router.post('/subscribe', authenticateToken, authorize('org_admin'), async (req,
 });
 
 // Get billing info for the organization
-router.get('/info/:orgId', authenticateToken, authorize('org_admin'), async (req, res) => {
+router.get('/info/:orgId', authenticateToken, authorize('org_admin','staff'), async (req, res) => {
   const { organizationId } = req.query;
 
   const orgId = req.user.organizationId;

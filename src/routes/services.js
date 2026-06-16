@@ -134,7 +134,7 @@ router.get('/get-services-by-org-and-branch', authenticateToken, async (req, res
   const orgId = organizationId;
 
   if ( !orgId) {
-    return res.status(403).json({ error: 'Unauthorized' });
+    return res.status(403).json({ error: 'Unauthorized no organization ID provided' });
   }
   const { data: services, error } = await getServiceByOrgAndBranch(orgId, branchId);
 

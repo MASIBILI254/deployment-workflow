@@ -338,7 +338,7 @@ export const getTickets = async (filters = {}) => {
   let query = supabase.from("tickets").select("*");
 
   if (filters.branchId) {
-    query = query.eq("branchId", filters.branchId);
+    query = query.eq("branch_id", filters.branchId);
   }
   if (filters.status) {
     query = query.eq("status", filters.status);
@@ -347,7 +347,7 @@ export const getTickets = async (filters = {}) => {
     query = query.eq("organizationId", filters.organizationId);
   }
 
-  const { data, error } = await query.order("createdAt", { ascending: false });
+  const { data, error } = await query.order("created_at", { ascending: false });
   return { data, error };
 };
 

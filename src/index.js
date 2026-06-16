@@ -49,7 +49,7 @@ app.use('/organizations', organizationRoutes);
 app.use('/branches', branchRoutes);
 app.use('/staff', staffRoutes);
 app.use('/api/devices', deviceRoutes);
-app.use('/api/queue', queueRoutes);
+app.use('/queue', queueRoutes);
 app.use('/services', servicesRoutes);
 app.use('/counters', counterRoutes);
 app.use('/tickets', ticketsRoutes);

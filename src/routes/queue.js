@@ -11,6 +11,7 @@ router.get('/status/:branchId', authenticateToken, async (req, res) => {
   const { data: tickets, error } = await getTickets({ branchId });
 
   if (error) {
+    console.error('Error fetching tickets:', error);
     return res.status(500).json({ error: 'Failed to fetch queue status' });
   }
 
