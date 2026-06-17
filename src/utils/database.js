@@ -392,6 +392,15 @@ export const getQueueStatus = async (branchId) => {
     .in("status", ["waiting", "serving", "completed", "cancelled"]);
   return { data, error };
 };
+//get live queue for a specific branch
+export const getLiveQueue = async (branchId) => {
+  const { data, error } = await supabase
+    .from("tickets")
+    .select("*")
+    .eq("branch_id", branchId)
+    .in("status", ["waiting", "serving"]);
+  return { data, error };
+};
 
 // Audit Logs
 export const createAuditLog = async (logData) => {

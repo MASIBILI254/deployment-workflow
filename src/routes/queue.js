@@ -1,13 +1,13 @@
 import express from 'express';
-import { authenticateToken } from '../middleware/auth.js';
-import { getTickets } from '../utils/database.js';
+import { authenticateToken, authorize } from '../middleware/auth.js';
+import { getTickets,getLiveQueue} from '../utils/database.js';
 
 const router = express.Router();
 
 // Get queue status for branch
-router.get('/status/:branchId', authenticateToken, async (req, res) => {
+router.get('/status/:branchId', authenticateToken, authorize('staff'), async (req, res) => {
   const { branchId } = req.params;
-
+ 
   const { data: tickets, error } = await getTickets({ branchId });
 
   if (error) {
@@ -85,5 +85,17 @@ function calculateAverageWaitTime(tickets) {
 
   return Math.round(totalWait / waitingTickets.length);
 }
+//get live queue status for a branch
+router.get('/live/:branchId', authenticateToken, authorize('staff'), async (req, res) => {
+  const { branchId } = req.params;
+  const { data: tickets, error } = await getLiveQueue(branchId);
+
+  if (error) {
+    console.error('Error fetching live queue:', error);
+    return res.status(500).json({ error: 'Failed to fetch live queue' });
+  }
+
+  res.json(tickets);
+});
 
 export default router;
