@@ -90,7 +90,7 @@ router.post('/plans', authenticateToken, authorize('org_admin'), async (req, res
 });
 
 // create organization subscription
-router.post('/subscribe', authenticateToken, authorize('org_admin'), async (req, res) => {
+router.post('/subscribe', authenticateToken, authorize('org_admin','staff'), async (req, res) => {
   const { planId } = req.body;
 
   if (!planId) {
@@ -193,7 +193,7 @@ router.get('/info/:orgId', authenticateToken, authorize('org_admin','staff'), as
 });
 
 // Initialize payment for subscription
-router.post('/initiate-payment', authenticateToken, authorize('org_admin'), async (req, res) => {
+router.post('/initiate-payment', authenticateToken, authorize('org_admin','staff'), async (req, res) => {
   const { planId } = req.body;
 
   if (!planId) {
@@ -288,7 +288,7 @@ router.post('/initiate-payment', authenticateToken, authorize('org_admin'), asyn
 });
 
 // Verify payment callback
-router.post('/verify-payment', authenticateToken,  async (req, res) => {
+router.post('/verify-payment', authenticateToken, authorize('org_admin','staff'), async (req, res) => {
   const { txRef } = req.body;
 
   if (!txRef) {
@@ -375,7 +375,7 @@ router.post('/verify-payment', authenticateToken,  async (req, res) => {
 });
 
 // Get payment history
-router.get('/payments', authenticateToken, authorize('org_admin'), async (req, res) => {
+router.get('/payments', authenticateToken, authorize('org_admin','staff'), async (req, res) => {
   const orgId = req.user.organizationId;
   const { limit = 20 } = req.query;
 
@@ -519,7 +519,7 @@ router.get('/payment-status/:txRef', authenticateToken, authorize('org_admin'), 
   }
 });
 // get oragnization paymnets
-router.get('/organization-payments', authenticateToken, authorize('org_admin'), async (req, res) => {
+router.get('/organization-payments', authenticateToken, authorize('org_admin','staff'), async (req, res) => {
   const orgId = req.user.organizationId;
 
   if (!orgId) {
