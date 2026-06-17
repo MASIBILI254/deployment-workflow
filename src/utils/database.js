@@ -350,6 +350,14 @@ export const getTickets = async (filters = {}) => {
   const { data, error } = await query.order("created_at", { ascending: false });
   return { data, error };
 };
+//get tickets for a specific user
+export const getTicketsByUserId = async (userId) => {
+  const { data, error } = await supabase
+    .from("tickets")
+    .select("*")
+    .eq("user_id", userId);
+  return { data, error };
+};
 
 export const createTicket = async (ticketData) => {
   const { data, error } = await supabase
@@ -369,7 +377,11 @@ export const updateTicket = async (id, updates) => {
     .single();
   return { data, error };
 };
-
+// delete ticket
+export const deleteTicket = async (id) => {
+  const { data, error } = await supabase.from("tickets").delete().eq("id", id);
+  return { data, error };
+};
 // Queue
 export const getQueueStatus = async (branchId) => {
   const { data, error } = await supabase

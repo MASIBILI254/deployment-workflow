@@ -2,9 +2,9 @@ import express from 'express';
 import { authenticateToken, authorize } from '../middleware/auth.js';
 import { generateId } from '../utils/auth.js';
 import { initializePayment } from '../services/paymentService.js';
-import { joinQueueWithEngine } from '../services/engineService.js';
+import { joinQueueWithEngine, rebalanceQueue } from '../services/engineService.js';
 import { checkQueueRestrictions, checkSubscriptionLimits, checkRateLimit, checkGlobalRateLimit } from '../middleware/rateLimiter.js';
-import { getTickets, createTicket, updateTicket, getBranchById } from '../utils/database.js';
+import { getTickets, createTicket, updateTicket, getBranchById,getTicketsByUserId } from '../utils/database.js';
 import { supabase } from '../config/supabase.js';
 
 const router = express.Router();
@@ -37,18 +37,30 @@ router.get('/', authenticateToken, async (req, res) => {
 
   res.json(tickets || []);
 });
+// get ticket by user id
+router.get('/get-ticket/:userId', authenticateToken, async (req, res) => {
+  const { userId } = req.params;
+
+  const { data: tickets, error } = await getTicketsByUserId(userId);
+
+  if (error) {
+    console.error('Ticket fetch error:', error);
+    return res.status(500).json({ error: 'Failed to fetch tickets' });
+  }
+
+  res.json(tickets || []);
+});
 
 // book a ticket
 router.post('/add-ticket', authenticateToken, async (req, res) => {
   try {
-    const { customerName, service, priority = 'normal', branchId,organizationId } = req.body;
-
+    const { customerName, service, priority = 'normal', branchId,organizationId} = req.body;
     if (!customerName || !service || !branchId) {
       return res.status(400).json({
         error: 'customerName, service, and branchId are required'
       });
     }
-
+ const userId = req.user.id; 
     const { data: branch, error: branchError } = await getBranchById(branchId);
 
     if (branchError || !branch) {
@@ -106,6 +118,7 @@ router.post('/add-ticket', authenticateToken, async (req, res) => {
       branch_id: branchId,
       organization_id: branch.organization_id,
       counter: assignedCounter?.id || null,
+      user_id: userId,
       created_at: new Date().toISOString(),
       date: today,
     });
@@ -176,6 +189,17 @@ router.put('/:id', authenticateToken, async (req, res) => {
 
   if (error) {
     return res.status(500).json({ error: 'Failed to update ticket' });
+  }
+
+  if (status === 'completed' || status === 'cancelled') {
+    try {
+      const rebalanceResult = await rebalanceQueue({ queueId: ticket.branch_id });
+      if (!rebalanceResult.success) {
+        console.error('Queue rebalance failed:', rebalanceResult);
+      }
+    } catch (rebalanceError) {
+      console.error('Queue rebalance exception:', rebalanceError);
+    }
   }
 
   res.json(ticket);

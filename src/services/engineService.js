@@ -124,6 +124,113 @@ const getQueueSnapshot = async (queueId) => {
   }
 };
 
+export const rebalanceQueueWithEngine = async ({ queueId }) => {
+  try {
+    const queueSnapshot = await getQueueSnapshot(queueId);
+    const requestPayload = {
+      action: 'REBALANCE_QUEUE',
+      data: {
+        queue_snapshot: queueSnapshot,
+      },
+    };
+
+    const response = await fetch(`${ENGINE_CONFIG.baseUrl}/engine/process`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(requestPayload),
+    });
+
+    const result = await response.json();
+
+    if (result.status === 'success' && result.data?.updated_snapshot) {
+      const updatedSnapshot = result.data.updated_snapshot;
+
+      await Promise.all(updatedSnapshot.map(({ ticket_id, position }) =>
+        supabase.from('tickets').update({ position }).eq('id', ticket_id)
+      ));
+
+      return {
+        success: true,
+        data: updatedSnapshot,
+      };
+    }
+
+    return {
+      success: false,
+      reason: result.reason || 'ENGINE_REJECTED',
+      message: result.message || 'Queue engine rejected rebalance request',
+    };
+  } catch (error) {
+    console.error('Rebalance queue engine error:', error);
+    return {
+      success: false,
+      reason: 'ENGINE_UNAVAILABLE',
+      message: `Unable to connect to Queue Engine: ${error.message}`,
+    };
+  }
+};
+
+export const rebalanceLocalQueue = async (queueId) => {
+  try {
+    const { data: tickets, error } = await supabase
+      .from('tickets')
+      .select('id, position, priority')
+      .eq('branch_id', queueId)
+      .eq('status', 'waiting');
+
+    if (error) {
+      console.error('Local rebalance query error:', error);
+      return {
+        success: false,
+        reason: 'DB_ERROR',
+        message: error.message,
+      };
+    }
+
+    if (!tickets || tickets.length === 0) {
+      return { success: true, data: [] };
+    }
+
+    const priorityRank = { VVIP: 3, VIP: 2, normal: 1 };
+    const sorted = [...tickets].sort((a, b) => {
+      const rankA = priorityRank[a.priority] || 1;
+      const rankB = priorityRank[b.priority] || 1;
+      if (rankA !== rankB) return rankB - rankA;
+      return (a.position || 0) - (b.position || 0);
+    });
+
+    const updatedSnapshot = sorted.map((ticket, index) => ({
+      ticket_id: ticket.id,
+      position: index + 1,
+      priority: ticket.priority,
+    }));
+
+    await Promise.all(updatedSnapshot.map(({ ticket_id, position }) =>
+      supabase.from('tickets').update({ position }).eq('id', ticket_id)
+    ));
+
+    return { success: true, data: updatedSnapshot };
+  } catch (error) {
+    console.error('Local rebalance error:', error);
+    return {
+      success: false,
+      reason: 'LOCAL_REBALANCE_FAILED',
+      message: error.message,
+    };
+  }
+};
+
+export const rebalanceQueue = async ({ queueId }) => {
+  const engineResult = await rebalanceQueueWithEngine({ queueId });
+  if (engineResult.success) {
+    return engineResult;
+  }
+
+  return await rebalanceLocalQueue(queueId);
+};
+
 /**
  * Join queue via Queue Engine
  */
