@@ -203,6 +203,14 @@ export const getStaffByEmail = async (email) => {
     .single();
   return { data, error };
 };
+//get staff by branch id
+export const getStaffByBranchId = async (branchId) => {
+  const { data, error } = await supabase
+    .from("staff")
+    .select("*")
+    .eq("branch_id", branchId);
+  return { data, error };
+}
 
 
 //counters

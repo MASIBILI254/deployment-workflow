@@ -7,7 +7,8 @@ import { sendEmail } from '../services/emailService.js';
 import { getStaff, getStaffById, createStaff, 
   updateStaff,
   getStaffByEmail,
-  getStaffByOrganizationId 
+  getStaffByOrganizationId,
+  getStaffByBranchId
 } from '../utils/database.js';
 
 const router = express.Router();
@@ -270,5 +271,20 @@ router.post('/change-password', authenticateToken, async (req, res) => {
     res.status(500).json({ error: 'Failed to change password' });
   }
 });
+// Get staff by branch ID
+router.get('/branch/:branchId', authenticateToken, async (req, res) => {
+  const { branchId } = req.params;
 
+  try {
+    const { data, error } = await getStaffByBranchId(branchId);
+
+    if (error) {
+      return res.status(500).json({ error: 'Failed to fetch staff' });
+    }
+
+    res.json(data);
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch staff' });
+  }
+});
 export default router;
