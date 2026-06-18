@@ -8,7 +8,8 @@ import { getStaff, getStaffById, createStaff,
   updateStaff,
   getStaffByEmail,
   getStaffByOrganizationId,
-  getStaffByBranchId
+  getStaffByBranchId,
+  getStaffBranch
 } from '../utils/database.js';
 
 const router = express.Router();
@@ -285,6 +286,22 @@ router.get('/branch/:branchId', authenticateToken, async (req, res) => {
     res.json(data);
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch staff' });
+  }
+});
+// Get staff branch details
+router.get('/staff-branch/:staffId', authenticateToken, async (req, res) => {
+  const { staffId } = req.params;
+
+  try {
+    const { data, error } = await getStaffBranch(staffId);
+console.log('Staff branch details:', data);
+    if (error) {
+      return res.status(500).json({ error: 'Failed to fetch staff branch details' });
+    }
+
+    res.json(data);
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch staff branch details' });
   }
 });
 export default router;
