@@ -1,6 +1,6 @@
 import express from 'express';
 import { authenticateToken, authorize } from '../middleware/auth.js';
-import { getTickets,getLiveQueue} from '../utils/database.js';
+import { getTickets,getLiveQueue,getQueueByCounter} from '../utils/database.js';
 
 const router = express.Router();
 
@@ -93,6 +93,19 @@ router.get('/live/:branchId', authenticateToken, authorize('staff'), async (req,
   if (error) {
     console.error('Error fetching live queue:', error);
     return res.status(500).json({ error: 'Failed to fetch live queue' });
+  }
+
+  res.json(tickets);
+});
+
+//get queue for a specific counter
+router.get('/counter/:counterId', authenticateToken, authorize('staff'), async (req, res) => {
+  const { counterId } = req.params;
+  const { data: tickets, error } = await getQueueByCounter(counterId);
+
+  if (error) {
+    console.error('Error fetching queue by counter:', error);
+    return res.status(500).json({ error: 'Failed to fetch queue by counter' });
   }
 
   res.json(tickets);
