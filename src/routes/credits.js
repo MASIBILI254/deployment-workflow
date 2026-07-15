@@ -7,11 +7,11 @@ import { getCreditBalance, getCreditHistory, grantCredits } from '../services/fi
 const router = express.Router();
 
 const creditPackages = [
-  { id: 'pack_100', credits: 100, amount: 5000, currency: 'NGN', description: '100 queue credits' },
-  { id: 'pack_250', credits: 250, amount: 11500, currency: 'NGN', description: '250 queue credits' },
-  { id: 'pack_500', credits: 500, amount: 21000, currency: 'NGN', description: '500 queue credits' },
+  { id: 'pack_1', credits: 1, amount: 5000, currency: 'NGN', description: 'Regular queue' },
+  { id: 'pack_2', credits: 2, amount: 11500, currency: 'NGN', description: 'VIP queue' },
+  { id: 'pack_3', credits: 3, amount: 21000, currency: 'NGN', description: 'VVIP queue' },
 ];
-
+// Get user's credit balance
 router.get('/', authenticateToken, async (req, res) => {
   const userId = req.user.id;
   const result = await getCreditBalance(userId);
@@ -22,7 +22,7 @@ router.get('/', authenticateToken, async (req, res) => {
 
   return res.json(result.data);
 });
-
+// Get user's credit history
 router.get('/history', authenticateToken, async (req, res) => {
   try {
     const userId = req.user.id;
@@ -39,60 +39,109 @@ router.get('/history', authenticateToken, async (req, res) => {
     return res.status(500).json({ error: 'Failed to fetch credit history' });
   }
 });
-
+// Get available credit packages
 router.get('/packages', authenticateToken, async (req, res) => {
   return res.json({ packages: creditPackages });
 });
-
+// Purchase credits
 router.post('/purchase', authenticateToken, async (req, res) => {
   try {
     const userId = req.user.id;
     const { packageId, amount, currency = 'NGN', description } = req.body;
 
+    // Fetch user from database
+    const { data: user, error: userError } = await supabase
+      .from('users')
+      .select(`
+        id,
+        email,
+        name,
+        role,
+        organization_id,
+        organization_name
+      `)
+      .eq('id', userId)
+      .single();
+
+    if (userError || !user) {
+      console.error('User lookup failed:', userError);
+
+      return res.status(404).json({
+        error: 'User not found',
+      });
+    }
+
+    console.log('Authenticated User:', user);
+
     let selectedPackage = null;
 
     if (packageId) {
-      selectedPackage = creditPackages.find((pkg) => pkg.id === packageId);
+      selectedPackage = creditPackages.find(pkg => pkg.id === packageId);
+
       if (!selectedPackage) {
-        return res.status(400).json({ error: 'Invalid credit package ID' });
+        return res.status(400).json({
+          error: 'Invalid credit package ID',
+        });
       }
     }
 
-    const purchaseAmount = selectedPackage ? selectedPackage.amount : Number(amount ?? 0);
-    const purchaseCredits = selectedPackage ? selectedPackage.credits : Number(req.body.credits ?? 0);
+    const purchaseAmount = selectedPackage
+      ? selectedPackage.amount
+      : Number(amount ?? 0);
+
+    const purchaseCredits = selectedPackage
+      ? selectedPackage.credits
+      : Number(req.body.credits ?? 0);
 
     if (!purchaseAmount || purchaseAmount <= 0) {
-      return res.status(400).json({ error: 'Valid purchase amount is required' });
+      return res.status(400).json({
+        error: 'Valid purchase amount is required',
+      });
     }
 
     if (!purchaseCredits || purchaseCredits <= 0) {
-      return res.status(400).json({ error: 'Valid credit quantity is required' });
+      return res.status(400).json({
+        error: 'Valid credit quantity is required',
+      });
     }
 
-    const user = req.user;
     const paymentResult = await initializePayment({
       amount: purchaseAmount,
       currency,
       email: user.email,
       name: user.name || 'Qatalyst User',
-      phone: user.phone || '',
-      organizationId: user.organizationId,
-      organizationName: user.organizationName || null,
+
+      // Your users table doesn't currently have a phone column.
+      // Pass undefined instead of an empty string.
+      phone: undefined,
+
+      organizationId: user.organization_id,
+      organizationName: user.organization_name,
+
       planId: packageId || null,
       planName: selectedPackage?.description || 'Credit Purchase',
-      description: description || `Purchase ${purchaseCredits} credits`,
-      callbackUrl: `${process.env.FRONTEND_URL || 'http://localhost:5173'}/credits/payment-callback`,
+
+      description:
+        description || `Purchase ${purchaseCredits} credits`,
+
+      callbackUrl:
+        `${process.env.FRONTEND_URL || 'http://localhost:5173'}/credits/payment-callback`,
+
       paymentType: 'credit_purchase',
+
       metadata: {
         userId,
         packageId: selectedPackage?.id,
         credits: purchaseCredits,
-        description: description || `Purchase ${purchaseCredits} credits`,
+        description:
+          description || `Purchase ${purchaseCredits} credits`,
       },
     });
 
     if (!paymentResult.success) {
-      return res.status(500).json({ error: paymentResult.error });
+      return res.status(500).json({
+        error: paymentResult.error,
+      });
     }
 
     return res.json({
@@ -104,12 +153,16 @@ router.post('/purchase', authenticateToken, async (req, res) => {
       amount: purchaseAmount,
       currency,
     });
+
   } catch (error) {
     console.error('Credit purchase error:', error);
-    return res.status(500).json({ error: 'Failed to initiate credit purchase' });
+
+    return res.status(500).json({
+      error: 'Failed to initiate credit purchase',
+    });
   }
 });
-
+// Verify credit purchase
 router.post('/verify', authenticateToken, async (req, res) => {
   try {
     const { txRef } = req.body;
@@ -161,7 +214,7 @@ router.post('/verify', authenticateToken, async (req, res) => {
     return res.status(500).json({ error: 'Failed to verify credit purchase' });
   }
 });
-
+// Get organization credit accounts (org admin only)
 router.get('/organization', authenticateToken, authorize('org_admin', 'super_admin'), async (req, res) => {
   try {
     const organizationId = req.user.organizationId;

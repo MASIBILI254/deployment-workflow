@@ -67,9 +67,6 @@ app.post('/api/webhooks/flutterwave', express.raw({ type: '*/*' }), handleFlutte
 app.get('/', (req, res) => {
   res.send('Welcome to Qatalyst API Backend!');
 });
-//AI assistant endpoint
-
-
 
 app.use(errorHandler);
 
