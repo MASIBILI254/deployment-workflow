@@ -1,6 +1,6 @@
 import { supabase, supabaseService } from '../config/supabase.js';
 import { processPriorityWithEngine } from '../services/engineService.js';
-import { recordTransaction, calculateRevenueSplit, recordServicePayment, recordPriorityRevenueSplit } from '../services/financialService.js';
+import { recordTransaction, calculateRevenueSplit, recordServicePayment, recordPriorityRevenueSplit, grantCredits, getCreditAllowanceFromPlan } from '../services/financialService.js';
 import { checkQueueRestrictions } from '../middleware/rateLimiter.js';
 import { generateId } from '../utils/auth.js';
 import { verifyPaymentByRef, updatePaymentStatus } from './paymentService.js';

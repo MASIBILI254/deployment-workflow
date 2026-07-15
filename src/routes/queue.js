@@ -1,6 +1,7 @@
 import express from 'express';
 import { authenticateToken, authorize } from '../middleware/auth.js';
-import { getTickets,getLiveQueue,getQueueByCounter} from '../utils/database.js';
+import { getTickets, getLiveQueue, getQueueByCounter } from '../utils/database.js';
+import { bookTicket } from '../services/ticketService.js';
 
 const router = express.Router();
 
@@ -86,7 +87,7 @@ function calculateAverageWaitTime(tickets) {
   return Math.round(totalWait / waitingTickets.length);
 }
 //get live queue status for a branch
-router.get('/live/:branchId', authenticateToken, authorize('staff'), async (req, res) => {
+router.get('/live/:branchId', authenticateToken,async (req, res) => {
   const { branchId } = req.params;
   const { data: tickets, error } = await getLiveQueue(branchId);
 
@@ -97,7 +98,31 @@ router.get('/live/:branchId', authenticateToken, authorize('staff'), async (req,
 
   res.json(tickets);
 });
+// Book a queue ticket
+router.post('/book', authenticateToken, async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const { customerName, service, priority = 'normal', branchId, useCredits = true } = req.body;
 
+    const result = await bookTicket({
+      userId,
+      customerName,
+      service,
+      priority,
+      branchId,
+      useCredits,
+    });
+
+    if (!result.success) {
+      return res.status(result.status || 400).json({ error: result.error, ...(result.balance !== undefined && { balance: result.balance }), ...(result.required !== undefined && { required: result.required }) });
+    }
+
+    return res.json(result.ticket);
+  } catch (error) {
+    console.error('Queue book error:', error);
+    return res.status(500).json({ error: 'Failed to book queue ticket' });
+  }
+});
 //get queue for a specific counter
 router.get('/counter/:counterId', authenticateToken, authorize('staff'), async (req, res) => {
   const { counterId } = req.params;

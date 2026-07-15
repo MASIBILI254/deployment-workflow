@@ -1,11 +1,9 @@
 import express from 'express';
 import { supabase } from '../config/supabase.js';
-import { flutterwaveConfig } from '../config/flutterwave.js';
 import { authenticateToken, authorize } from '../middleware/auth.js';
 import { generateId } from '../utils/auth.js';
 import {
   initializePayment,
-  verifyPayment,
   verifyPaymentByRef,
   updatePaymentStatus,
   getPaymentHistory,
@@ -17,6 +15,7 @@ import {
   parseWebhookPayload,
   validateFlutterwaveSignature,
 } from '../services/flutterwaveWebhookUtils.js';
+import { getCreditAllowanceFromPlan, grantCredits } from '../services/financialService.js';
 
 const router = express.Router();
 
@@ -155,7 +154,25 @@ router.post('/subscribe', authenticateToken, authorize('org_admin','staff'), asy
       return res.status(500).json({ error: 'Failed to create organization subscription' });
     }
 
-    res.status(201).json(subscription);
+    const creditsToGrant = getCreditAllowanceFromPlan(plan);
+    let grantedCredits = 0;
+
+    if (creditsToGrant > 0) {
+      const creditResult = await grantCredits(req.user.id, creditsToGrant, 'SUBSCRIPTION', `Credits granted from ${plan.name} subscription`, {
+        subscriptionId: subId,
+        planId: plan.id,
+      });
+
+      if (creditResult.success) {
+        grantedCredits = creditsToGrant;
+      }
+    }
+
+    res.status(201).json({
+      ...subscription,
+      creditsGranted: grantedCredits,
+      creditsBalance: grantedCredits > 0 ? grantedCredits : undefined,
+    });
   } catch (error) {
     res.status(500).json({ error: 'Failed to create organization subscription' });
   }
@@ -163,9 +180,7 @@ router.post('/subscribe', authenticateToken, authorize('org_admin','staff'), asy
 
 // Get billing info for the organization
 router.get('/info/:orgId', authenticateToken, authorize('org_admin','staff'), async (req, res) => {
-  const { organizationId } = req.query;
-
-  const orgId = req.user.organizationId;
+  const orgId = req.params.orgId;
 
   if (req.user.organizationId !== orgId) {
     return res.status(403).json({ error: 'Unauthorized' });
@@ -271,6 +286,11 @@ router.post('/initiate-payment', authenticateToken, authorize('org_admin','staff
       planName: plan.name,
       description: `Subscription payment for ${plan.name} plan`,
       callbackUrl: `${process.env.FRONTEND_URL || 'http://localhost:5173'}/billing/payment-callback`,
+      paymentType: 'subscription',
+      metadata: {
+        userId: req.user.id,
+        planId,
+      },
     });
 
     if (!paymentResult.success) {
@@ -307,91 +327,86 @@ router.post('/verify-payment', authenticateToken, authorize('org_admin','staff')
 
     const transaction = verificationResult.data;
 
-    // Check if payment was successful
-    if (transaction.status === 'successful') {
-      // Update payment status in database
-      await updatePaymentStatus(txRef, 'successful', transaction.flwRef);
-
-      // Get payment record to get plan info
-      const paymentRecord = await getPaymentByRef(txRef);
-
-      if (paymentRecord.success && paymentRecord.data) {
-        const { planId } = paymentRecord.data;
-
-        // Check if organization already has a subscription
-        const { data: existingSub } = await supabase
-          .from('organization_subscriptions')
-          .select('*')
-          .eq('organization_id', orgId)
-          .maybeSingle();
-
-        if (existingSub) {
-          // Update existing subscription
-          await supabase
-            .from('organization_subscriptions')
-            .update({
-              plan_id: planId,
-              status: 'active',
-              start_date: new Date(),
-              end_date: new Date(new Date().setMonth(new Date().getMonth() + 12)),
-              auto_renew: true,
-              updated_at: new Date(),
-            })
-            .eq('organization_id', orgId);
-        } else {
-          // Create new subscription
-          await supabase
-            .from('organization_subscriptions')
-            .insert([{
-              id: generateId('sub'),
-              organization_id: orgId,
-              plan_id: planId,
-              status: 'active',
-              start_date: new Date(),
-              end_date: new Date(new Date().setMonth(new Date().getMonth() + 12)),
-              auto_renew: true,
-            }]);
-        }
-      }
-
-      res.json({
-        success: true,
-        message: 'Payment verified and subscription activated',
-        transaction,
-      });
-    } else {
-      // Update payment status to failed
+    if (transaction.status !== 'successful') {
       await updatePaymentStatus(txRef, 'failed');
-
-      res.status(400).json({
+      return res.status(400).json({
         error: 'Payment not successful',
-        status: transaction.status
+        status: transaction.status,
       });
     }
+
+    await updatePaymentStatus(txRef, 'successful', transaction.flwRef);
+
+    const paymentRecord = await getPaymentByRef(txRef);
+
+    if (!paymentRecord.success || !paymentRecord.data) {
+      return res.status(404).json({ error: 'Payment record not found' });
+    }
+
+    const { planId } = paymentRecord.data;
+
+    const { data: existingSub } = await supabase
+      .from('organization_subscriptions')
+      .select('*')
+      .eq('organization_id', orgId)
+      .maybeSingle();
+
+    if (existingSub) {
+      await supabase
+        .from('organization_subscriptions')
+        .update({
+          plan_id: planId,
+          status: 'active',
+          start_date: new Date(),
+          end_date: new Date(new Date().setMonth(new Date().getMonth() + 12)),
+          auto_renew: true,
+          updated_at: new Date(),
+        })
+        .eq('organization_id', orgId);
+    } else {
+      await supabase
+        .from('organization_subscriptions')
+        .insert([{
+          id: generateId('sub'),
+          organization_id: orgId,
+          plan_id: planId,
+          status: 'active',
+          start_date: new Date(),
+          end_date: new Date(new Date().setMonth(new Date().getMonth() + 12)),
+          auto_renew: true,
+        }]);
+    }
+
+    let creditsGranted = 0;
+    const { data: planDetails, error: planError } = await supabase
+      .from('subscription_plans')
+      .select('*')
+      .eq('id', planId)
+      .single();
+
+    if (!planError && planDetails) {
+      const creditsToGrant = getCreditAllowanceFromPlan(planDetails);
+      if (creditsToGrant > 0) {
+        const grantResult = await grantCredits(req.user.id, creditsToGrant, 'SUBSCRIPTION', `Credits granted from ${planDetails.name} subscription`, {
+          paymentId: paymentRecord.data.id,
+          txRef,
+          planId,
+        });
+        if (grantResult.success) {
+          creditsGranted = creditsToGrant;
+        }
+      }
+    }
+
+    return res.json({
+      success: true,
+      message: 'Payment verified and subscription activated',
+      creditsGranted,
+      transaction,
+    });
   } catch (error) {
     console.error('Error verifying payment:', error);
     res.status(500).json({ error: 'Failed to verify payment' });
-  }
-});
-
-// Get payment history
-router.get('/payments', authenticateToken, authorize('org_admin','staff'), async (req, res) => {
-  const orgId = req.user.organizationId;
-  const { limit = 20 } = req.query;
-
-  try {
-    const result = await getPaymentHistory(orgId, parseInt(limit));
-
-    if (!result.success) {
-      return res.status(500).json({ error: result.error });
-    }
-
-    res.json({
-      success: true,
-      payments: result.data,
-    });
-  } catch (error) {
-    res.status(500).json({ error: 'Failed to fetch payment history' });
   }
 });
 

@@ -1,10 +1,10 @@
 import express from 'express';
 import { authenticateToken, authorize } from '../middleware/auth.js';
 import { generateId } from '../utils/auth.js';
-import { initializePayment } from '../services/paymentService.js';
-import { joinQueueWithEngine, rebalanceQueue } from '../services/engineService.js';
-import { checkQueueRestrictions, checkSubscriptionLimits, checkRateLimit, checkGlobalRateLimit } from '../middleware/rateLimiter.js';
-import { getTickets, createTicket, updateTicket, getBranchById,getTicketsByUserId } from '../utils/database.js';
+import { rebalanceQueue } from '../services/engineService.js';
+import { checkQueueRestrictions, checkRateLimit, checkGlobalRateLimit } from '../middleware/rateLimiter.js';
+import { getTickets, updateTicket, getTicketsByUserId } from '../utils/database.js';
+import { bookTicket } from '../services/ticketService.js';
 import { supabase } from '../config/supabase.js';
 
 const router = express.Router();
@@ -54,108 +54,26 @@ router.get('/get-ticket/:userId', authenticateToken, async (req, res) => {
 // book a ticket
 router.post('/add-ticket', authenticateToken, async (req, res) => {
   try {
-    const { customerName, service, priority = 'normal', branchId,organizationId} = req.body;
-    if (!customerName || !service || !branchId) {
-      return res.status(400).json({
-        error: 'customerName, service, and branchId are required'
-      });
-    }
- const userId = req.user.id; 
-    const { data: branch, error: branchError } = await getBranchById(branchId);
+    const userId = req.user.id;
+    const { customerName, service, priority = 'normal', branchId, useCredits = true } = req.body;
 
-    if (branchError || !branch) {
-      return res.status(400).json({ error: 'Invalid branch ID' });
-    }
-      
-    
-    const today = new Date().toISOString().split('T')[0];
-
-    const { data: counters } = await supabase
-      .from('counters')
-      .select('*')
-      .eq('branch_id', branchId)
-      .eq('status', 'active');
-
-    let assignedCounter = null;
-
-    if (counters && counters.length > 0) {
-      const { data: servingTickets } = await supabase
-        .from('tickets')
-        .select('counter')
-        .eq('branch_id', branchId)
-        .eq('status', 'serving')
-        .eq('date', today);
-
-      const counterLoad = {};
-
-      servingTickets?.forEach(t => {
-        if (t.counter) {
-          counterLoad[t.counter] = (counterLoad[t.counter] || 0) + 1;
-        }
-      });
-
-      let minLoad = Infinity;
-
-      for (const counter of counters) {
-        const load = counterLoad[counter.id] || 0;
-
-        if (load < minLoad) {
-          minLoad = load;
-          assignedCounter = counter;
-        }
-      }
-    }
-    const ticketId = generateId('tkt');
-    const ticketNumber = generateTicketNumber();
-
-    const { data: ticket, error: createError } = await createTicket({
-      id: ticketId,
-      ticket_number: ticketNumber,
-      customer_name: customerName,
+    const result = await bookTicket({
+      userId,
+      customerName,
       service,
       priority,
-      status: 'waiting',
-      branch_id: branchId,
-      organization_id: branch.organization_id,
-      counter: assignedCounter?.id || null,
-      user_id: userId,
-      created_at: new Date().toISOString(),
-      date: today,
+      branchId,
+      useCredits,
     });
 
-    if (createError) {
-      console.error('Ticket creation error:', createError);
-      return res.status(500).json({ error: 'Failed to create ticket' });
+    if (!result.success) {
+      return res.status(result.status || 400).json({ error: result.error, ...(result.balance !== undefined && 
+        { balance: result.balance }), ...(result.required !== undefined && { required: result.required }) });
     }
 
-    const engineResult = await joinQueueWithEngine({
-      userId: req.user.id,
-      queueId: branchId,
-      ticketId,
-      priority,
-      timestamp: new Date().toISOString(),
-    });
-
-    if (!engineResult.success) {
-      console.error('Queue engine error:', engineResult.message || engineResult.reason);
-      return res.status(503).json({ error: 'Queue engine unavailable. Please try again later.' });
-    }
-
-    const enginePosition = engineResult.data.position;
-    await supabase
-      .from('tickets')
-      .update({ position: enginePosition })
-      .eq('id', ticketId);
-
-    return res.json({
-      ...ticket,
-      position: enginePosition,
-      queue_position: enginePosition,
-      estimated_wait: calculateEstimatedWait(enginePosition, priority),
-      counter: assignedCounter ? { name: assignedCounter.name } : null,
-    });
-
+    return res.json(result.ticket);
   } catch (error) {
+    console.error('Book ticket error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 });

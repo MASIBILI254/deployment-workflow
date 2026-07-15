@@ -20,7 +20,7 @@ import notificationsRoutes from './routes/notifications.js';
 import billingRoutes from './routes/billing.js';
 import settingsRoutes from './routes/settings.js';
 import counterRoutes from './routes/counter.js';
-import walletRoutes from './routes/wallet.js';
+import creditsRoutes from './routes/credits.js';
 import transactionRoutes from './routes/transactions.js';
 import { handleFlutterwaveWebhook } from './services/webhookHandler.js';
 
@@ -58,7 +58,7 @@ app.use('/api/audit-logs', auditLogRoutes);
 app.use('/api/notifications', notificationsRoutes);
 app.use('/billing', billingRoutes);
 app.use('/api/settings', settingsRoutes);
-app.use('/api/wallet', walletRoutes);
+app.use('/api/credits', creditsRoutes);
 app.use('/api/transactions', transactionRoutes);
 
 // Webhook endpoint (no auth - verified by signature)
@@ -67,6 +67,8 @@ app.post('/api/webhooks/flutterwave', express.raw({ type: '*/*' }), handleFlutte
 app.get('/', (req, res) => {
   res.send('Welcome to Qatalyst API Backend!');
 });
+//AI assistant endpoint
+
 
 
 app.use(errorHandler);

@@ -21,6 +21,7 @@ export const recordTransaction = async ({
   paymentMethod,
   reference,
   description,
+  metadata,
 }) => {
   try {
     const transactionId = generateId('txn');
@@ -40,6 +41,7 @@ export const recordTransaction = async ({
           payment_method: paymentMethod,
           reference,
           description,
+          metadata,
           created_at: new Date().toISOString(),
         },
       ])
@@ -186,18 +188,219 @@ export const recordPriorityRevenueSplit = async ({
 /**
  * Get wallet for a user (create if doesn't exist)
  */
-export const getOrCreateWallet = async (userId) => {
+export const getCreditAllowanceFromPlan = (plan) => {
+  const limits = typeof plan?.limits === 'string' ? JSON.parse(plan.limits) : plan?.limits || {};
+  const credits = limits?.credits ?? limits?.creditAllowance ?? limits?.credit_allowance ?? limits?.credit_balance;
+  const parsed = Number(credits);
+
+  return Number.isFinite(parsed) ? parsed : 0;
+};
+
+export const getTicketCreditCost = (service) => {
+  const explicitCost = Number(service?.price ?? service?.cost ?? 0);
+
+  if (Number.isFinite(explicitCost) && explicitCost > 0) {
+    return explicitCost;
+  }
+
+  return 100;
+};
+
+export const getCreditBalance = async (userId) => {
   try {
-    // Try to get existing wallet
-    let { data: wallet, error } = await supabase
+    const creditAccountResult = await getOrCreateCreditAccount(userId);
+
+    if (!creditAccountResult.success) {
+      return { success: false, error: creditAccountResult.error };
+    }
+
+    const wallet = creditAccountResult.data;
+
+    return {
+      success: true,
+      data: {
+        credits: Number(wallet.balance || 0),
+        balance: Number(wallet.balance || 0),
+        currency: wallet.currency,
+      },
+    };
+  } catch (error) {
+    console.error('Get credit balance error:', error);
+    return { success: false, error: error.message };
+  }
+};
+
+export const getCreditHistory = async (userId, filters = {}) => {
+  try {
+    const creditTypes = ['TICKET_CREDIT_DEBIT', 'SUBSCRIPTION_CREDIT', 'CREDIT_PURCHASE', 'CREDIT_GRANT'];
+
+    let query = supabase
+      .from('transactions')
+      .select('*')
+      .eq('user_id', userId)
+      .in('type', creditTypes)
+      .order('created_at', { ascending: false });
+
+    if (filters.type) {
+      query = query.eq('type', filters.type);
+    }
+    if (filters.status) {
+      query = query.eq('status', filters.status);
+    }
+    if (filters.limit) {
+      query = query.limit(filters.limit);
+    }
+
+    const { data, error } = await query;
+
+    if (error) {
+      throw error;
+    }
+
+    return { success: true, data: data || [] };
+  } catch (error) {
+    console.error('Get credit history error:', error);
+    return { success: false, error: error.message };
+  }
+};
+
+export const debitCredits = async (userId, amount, metadata = {}, type = 'TICKET_CREDIT_DEBIT') => {
+  try {
+    const creditAccountResult = await getOrCreateCreditAccount(userId);
+
+    if (!creditAccountResult.success) {
+      return { success: false, error: creditAccountResult.error };
+    }
+
+    const wallet = creditAccountResult.data;
+    const currentBalance = Number(wallet.balance || 0);
+
+    if (currentBalance < amount) {
+      return {
+        success: false,
+        error: 'Insufficient credits',
+        balance: currentBalance,
+        required: amount,
+        insufficient: true,
+      };
+    }
+
+    const newBalance = currentBalance - amount;
+
+    const { data: updated, error: updateError } = await supabase
+      .from('wallets')
+      .update({
+        balance: newBalance,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('user_id', userId)
+      .select()
+      .single();
+
+    if (updateError) throw updateError;
+
+    await recordTransaction({
+      userId,
+      organizationId: wallet.organization_id,
+      type,
+      amount,
+      currency: 'NGN',
+      status: 'COMPLETED',
+      paymentMethod: 'credits',
+      description: 'Ticket booking paid with credits',
+      metadata: {
+        ...metadata,
+        balanceBefore: currentBalance,
+        balanceAfter: newBalance,
+      },
+    });
+
+    return { success: true, data: updated, balance: newBalance };
+  } catch (error) {
+    console.error('Debit credits error:', error);
+    return { success: false, error: error.message };
+  }
+};
+
+export const grantCredits = async (userId, amount, source, description, metadata = {}, type = 'SUBSCRIPTION_CREDIT') => {
+  try {
+    const creditAccountResult = await getOrCreateCreditAccount(userId);
+
+    if (!creditAccountResult.success) {
+      return { success: false, error: creditAccountResult.error };
+    }
+
+    const wallet = creditAccountResult.data;
+    const newBalance = Number(wallet.balance || 0) + Number(amount || 0);
+
+    if ((metadata.paymentId || metadata.txRef) && type === 'CREDIT_PURCHASE') {
+      const existingQuery = supabase
+        .from('transactions')
+        .select('id')
+        .eq('user_id', userId)
+        .eq('type', type);
+
+      if (metadata.paymentId) {
+        existingQuery.eq('metadata->>paymentId', metadata.paymentId);
+      }
+      if (metadata.txRef) {
+        existingQuery.eq('metadata->>txRef', metadata.txRef);
+      }
+
+      const { data: existingTransaction, error: existingError } = await existingQuery.maybeSingle();
+      if (existingError) throw existingError;
+
+      if (existingTransaction) {
+        return { success: true, data: wallet, balance: Number(wallet.balance || 0) };
+      }
+    }
+
+    const { data: updated, error: updateError } = await supabase
+      .from('wallets')
+      .update({
+        balance: newBalance,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('user_id', userId)
+      .select()
+      .single();
+
+    if (updateError) throw updateError;
+
+    await recordTransaction({
+      userId,
+      organizationId: wallet.organization_id,
+      type,
+      amount: Number(amount || 0),
+      currency: 'NGN',
+      status: 'COMPLETED',
+      paymentMethod: source,
+      description: description || 'Credits granted via subscription',
+      metadata: {
+        ...metadata,
+        source,
+      },
+    });
+
+    return { success: true, data: updated, balance: newBalance };
+  } catch (error) {
+    console.error('Grant credits error:', error);
+    return { success: false, error: error.message };
+  }
+};
+
+export const getOrCreateCreditAccount = async (userId) => {
+  try {
+    // Try to get existing credit account
+    let { data: creditAccount, error } = await supabase
       .from('wallets')
       .select('*')
       .eq('user_id', userId)
       .single();
 
-    // If no wallet, create one
-    if (!wallet && error?.code === 'PGRST116') {
-      const { data: newWallet, error: createError } = await supabase
+    // If no account exists, create one
+    if (!creditAccount && error?.code === 'PGRST116') {
+      const { data: newCreditAccount, error: createError } = await supabase
         .from('wallets')
         .insert([
           {
@@ -212,60 +415,12 @@ export const getOrCreateWallet = async (userId) => {
         .single();
 
       if (createError) throw createError;
-      wallet = newWallet;
+      creditAccount = newCreditAccount;
     }
 
-    return { success: true, data: wallet };
+    return { success: true, data: creditAccount };
   } catch (error) {
-    console.error('Get/create wallet error:', error);
-    return { success: false, error: error.message };
-  }
-};
-
-/**
- * Add funds to wallet (from bank transfer or bonus)
- */
-export const addToWallet = async (userId, amount, source, description) => {
-  try {
-    // Get current wallet
-    const { data: wallet, error: walletError } = await supabase
-      .from('wallets')
-      .select('*')
-      .eq('user_id', userId)
-      .single();
-
-    if (walletError) throw walletError;
-
-    const newBalance = wallet.balance + amount;
-
-    // Update wallet
-    const { data: updated, error: updateError } = await supabase
-      .from('wallets')
-      .update({
-        balance: newBalance,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('user_id', userId)
-      .select()
-      .single();
-
-    if (updateError) throw updateError;
-
-    // Record transaction
-    await recordTransaction({
-      userId,
-      organizationId: wallet.organization_id,
-      type: 'WALLET_TOPUP',
-      amount,
-      currency: 'NGN',
-      status: 'COMPLETED',
-      paymentMethod: source,
-      description: description || `Wallet top-up from ${source}`,
-    });
-
-    return { success: true, data: updated };
-  } catch (error) {
-    console.error('Add to wallet error:', error);
+    console.error('Get/create credit account error:', error);
     return { success: false, error: error.message };
   }
 };
@@ -676,8 +831,13 @@ export const getServicePaymentHistory = async (organizationId, filters = {}) => 
 export default {
   recordTransaction,
   calculateRevenueSplit,
-  getOrCreateWallet,
-  addToWallet,
+  getOrCreateCreditAccount,
+  getCreditAllowanceFromPlan,
+  getTicketCreditCost,
+  getCreditBalance,
+  getCreditHistory,
+  debitCredits,
+  grantCredits,
   getTransactionHistory,
   getOrganizationRevenue,
   getPlatformRevenue,

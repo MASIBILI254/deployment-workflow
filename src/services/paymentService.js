@@ -1,6 +1,7 @@
 import { flutterwaveConfig, getFlutterwaveAuth } from '../config/flutterwave.js';
 import { supabase } from '../config/supabase.js';
 import { generateId } from '../utils/auth.js';
+import { getCreditAllowanceFromPlan, grantCredits, recordServicePayment } from './financialService.js';
 
 export const initializePayment = async ({
   amount,
@@ -310,25 +311,22 @@ export const handleWebhook = async (event, data) => {
   try {
     switch (event) {
       case 'payment.completed':
-        // Update payment status to successful
-        await updatePaymentStatus(data.tx_ref, 'successful', data.id);
-        
-        // Update organization subscription
-        await handleSuccessfulPayment(data);
+        await updatePaymentStatus(data.tx_ref, 'successful', data.id || data.flw_ref || null);
+        await processWebhookPaymentSuccess(data);
         break;
-        
+
       case 'payment.failed':
         await updatePaymentStatus(data.tx_ref, 'failed');
         break;
-        
+
       case 'payment.cancelled':
         await updatePaymentStatus(data.tx_ref, 'cancelled');
         break;
-        
+
       default:
         console.log(`Unhandled webhook event: ${event}`);
     }
-    
+
     return { success: true };
   } catch (error) {
     console.error('Webhook handling error:', error);
@@ -336,47 +334,151 @@ export const handleWebhook = async (event, data) => {
   }
 };
 
+const processWebhookPaymentSuccess = async (transactionData) => {
+  try {
+    const txRef = transactionData.tx_ref;
+    const paymentRecordResult = await getPaymentByRef(txRef);
+
+    if (!paymentRecordResult.success || !paymentRecordResult.data) {
+      console.error('Payment record not found for webhook tx_ref:', txRef);
+      return;
+    }
+
+    const paymentRecord = paymentRecordResult.data;
+    const paymentType = paymentRecord.payment_type || transactionData.meta?.paymentType;
+    const metadata = paymentRecord.metadata || transactionData.meta || {};
+
+    if (paymentType === 'subscription') {
+      await handleSuccessfulPayment(transactionData, paymentRecord);
+    }
+
+    if (paymentType === 'credit_purchase') {
+      const credits = Number(metadata?.credits || 0);
+      if (credits > 0) {
+        const grantResult = await grantCredits(
+          paymentRecord.user_id,
+          credits,
+          'CREDIT_PURCHASE',
+          'Credits purchased via Flutterwave',
+          {
+            paymentId: paymentRecord.id,
+            txRef,
+          },
+          'CREDIT_PURCHASE'
+        );
+
+        if (!grantResult.success) {
+          console.error('Failed to grant credits for webhook credit purchase:', grantResult.error);
+        }
+      } else {
+        console.error('No credit quantity found for webhook credit purchase', txRef);
+      }
+    }
+
+    if (paymentType === 'service') {
+      const serviceId = paymentRecord.service_id || metadata.serviceId;
+      const serviceName = paymentRecord.plan_name || metadata.serviceName;
+      const userId = paymentRecord.user_id;
+      const organizationId = paymentRecord.organization_id;
+      const customerName = paymentRecord.customer_name || metadata?.customerName || metadata?.customer_name;
+      const customerEmail = paymentRecord.customer_email || metadata?.customerEmail || metadata?.customer_email;
+
+      if (serviceId && organizationId && userId) {
+        const servicePaymentResult = await recordServicePayment({
+          userId,
+          organizationId,
+          serviceId,
+          serviceName,
+          amount: parseFloat(transactionData.amount),
+          currency: transactionData.currency,
+          paymentMethod: 'flutterwave',
+          reference: txRef,
+          customerName,
+          customerEmail,
+        });
+
+        if (!servicePaymentResult.success) {
+          console.error('Failed to record service payment from webhook:', servicePaymentResult.error);
+        }
+      } else {
+        console.error('Missing service payment webhook metadata', { serviceId, organizationId, userId });
+      }
+    }
+  } catch (error) {
+    console.error('Error processing webhook payment success:', error);
+  }
+};
+
 /**
  * Handle successful payment - activate subscription
  */
-const handleSuccessfulPayment = async (transactionData) => {
+const handleSuccessfulPayment = async (transactionData, paymentRecord) => {
   try {
-    const { meta } = transactionData;
-    
-    if (meta && meta.organizationId && meta.planId) {
-      // Update or create organization subscription
-      const { data: existingSub } = await supabase
-        .from('organization_subscriptions')
-        .select('*')
-        .eq('organization_id', meta.organizationId)
-        .maybeSingle();
+    const meta = paymentRecord?.metadata || transactionData.meta;
+    if (!meta || !meta.organizationId || !meta.planId) {
+      return;
+    }
 
-      if (existingSub) {
-        // Update existing subscription
-        await supabase
-          .from('organization_subscriptions')
-          .update({
-            plan_id: meta.planId,
-            status: 'active',
-            start_date: new Date(),
-            end_date: new Date(new Date().setMonth(new Date().getMonth() + 12)),
-            auto_renew: true,
-            updated_at: new Date(),
-          })
-          .eq('organization_id', meta.organizationId);
-      } else {
-        // Create new subscription
-        await supabase
-          .from('organization_subscriptions')
-          .insert([{
-            id: generateId('sub'),
-            organization_id: meta.organizationId,
-            plan_id: meta.planId,
-            status: 'active',
-            start_date: new Date(),
-            end_date: new Date(new Date().setMonth(new Date().getMonth() + 12)),
-            auto_renew: true,
-          }]);
+    const organizationId = meta.organizationId;
+    const planId = meta.planId;
+
+    const { data: existingSub } = await supabase
+      .from('organization_subscriptions')
+      .select('*')
+      .eq('organization_id', organizationId)
+      .maybeSingle();
+
+    if (existingSub) {
+      await supabase
+        .from('organization_subscriptions')
+        .update({
+          plan_id: planId,
+          status: 'active',
+          start_date: new Date(),
+          end_date: new Date(new Date().setMonth(new Date().getMonth() + 12)),
+          auto_renew: true,
+          updated_at: new Date(),
+        })
+        .eq('organization_id', organizationId);
+    } else {
+      await supabase
+        .from('organization_subscriptions')
+        .insert([{ 
+          id: generateId('sub'),
+          organization_id: organizationId,
+          plan_id: planId,
+          status: 'active',
+          start_date: new Date(),
+          end_date: new Date(new Date().setMonth(new Date().getMonth() + 12)),
+          auto_renew: true,
+        }]);
+    }
+
+    const { data: planDetails, error: planError } = await supabase
+      .from('subscription_plans')
+      .select('*')
+      .eq('id', planId)
+      .single();
+
+    if (!planError && planDetails) {
+      const creditsToGrant = getCreditAllowanceFromPlan(planDetails);
+      if (creditsToGrant > 0) {
+        const grantResult = await grantCredits(
+          paymentRecord.user_id,
+          creditsToGrant,
+          'SUBSCRIPTION',
+          `Credits granted from ${planDetails.name} subscription`,
+          {
+            paymentId: paymentRecord.id,
+            txRef: transactionData.tx_ref,
+            planId,
+          },
+          'SUBSCRIPTION_CREDIT'
+        );
+
+        if (!grantResult.success) {
+          console.error('Failed to grant subscription credits from webhook:', grantResult.error);
+        }
       }
     }
   } catch (error) {
