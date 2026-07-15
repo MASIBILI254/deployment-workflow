@@ -197,13 +197,23 @@ export const getCreditAllowanceFromPlan = (plan) => {
 };
 
 export const getTicketCreditCost = (service) => {
-  const explicitCost = Number(service?.price ?? service?.cost ?? 0);
+  const ticketType = String(
+    service?.ticketType ??
+    service?.ticket_type ??
+    service?.type ??
+    service?.priority ??
+    'regular'
+  ).trim().toLowerCase();
 
-  if (Number.isFinite(explicitCost) && explicitCost > 0) {
-    return explicitCost;
-  }
+  const creditMap = {
+    regular: 1,
+    normal: 1,
+    standard: 1,
+    vip: 2,
+    vvip: 3,
+  };
 
-  return 100;
+  return creditMap[ticketType] ?? 1;
 };
 
 export const getCreditBalance = async (userId) => {

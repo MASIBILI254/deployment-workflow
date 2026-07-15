@@ -74,7 +74,10 @@ export const bookTicket = async ({
     .eq('status', 'active')
     .maybeSingle();
 
-  const ticketCost = getTicketCreditCost(serviceRecord);
+  const ticketCost = getTicketCreditCost({
+    ...serviceRecord,
+    ticketType: priority,
+  });
 
   if (useCredits && ticketCost > 0) {
     const creditResult = await debitCredits(userId, ticketCost, {
