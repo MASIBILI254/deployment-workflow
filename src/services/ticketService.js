@@ -1,14 +1,14 @@
-import { supabase } from '../config/supabase.js';
-import { getBranchById, createTicket } from '../utils/database.js';
-import { generateId } from '../utils/auth.js';
-import { joinQueueWithEngine } from './engineService.js';
-import { getTicketCreditCost, debitCredits } from './financialService.js';
+import { supabase } from "../config/supabase.js";
+import { getBranchById, createTicket } from "../utils/database.js";
+import { generateId } from "../utils/auth.js";
+import { joinQueueWithEngine } from "./engineService.js";
+import { getServiceCreditCost, debitCredits } from "./financialService.js";
 
 export const bookTicket = async ({
   userId,
   customerName,
   service,
-  priority = 'normal',
+  priority = "normal",
   branchId,
   useCredits = true,
 }) => {
@@ -16,7 +16,7 @@ export const bookTicket = async ({
     return {
       success: false,
       status: 400,
-      error: 'customerName, service, and branchId are required',
+      error: "customerName, service, and branchId are required",
     };
   }
 
@@ -26,27 +26,27 @@ export const bookTicket = async ({
     return {
       success: false,
       status: 400,
-      error: 'Invalid branch ID',
+      error: "Invalid branch ID",
     };
   }
 
-  const today = new Date().toISOString().split('T')[0];
+  const today = new Date().toISOString().split("T")[0];
 
   const { data: counters } = await supabase
-    .from('counters')
-    .select('*')
-    .eq('branch_id', branchId)
-    .eq('status', 'active');
+    .from("counters")
+    .select("*")
+    .eq("branch_id", branchId)
+    .eq("status", "active");
 
   let assignedCounter = null;
 
   if (counters && counters.length > 0) {
     const { data: servingTickets } = await supabase
-      .from('tickets')
-      .select('counter')
-      .eq('branch_id', branchId)
-      .eq('status', 'serving')
-      .eq('date', today);
+      .from("tickets")
+      .select("counter")
+      .eq("branch_id", branchId)
+      .eq("status", "serving")
+      .eq("date", today);
 
     const counterLoad = {};
     servingTickets?.forEach((t) => {
@@ -66,18 +66,17 @@ export const bookTicket = async ({
   }
 
   const { data: serviceRecord } = await supabase
-    .from('services')
-    .select('id, price, currency')
-    .eq('organization_id', branch.organization_id)
-    .eq('branch_id', branchId)
-    .eq('name', service)
-    .eq('status', 'active')
+    .from("services")
+    .select("id, price, currency")
+    .eq("organization_id", branch.organization_id)
+    .eq("branch_id", branchId)
+    .eq("name", service)
+    .eq("status", "active")
     .maybeSingle();
 
-  const ticketCost = getTicketCreditCost({
-    ...serviceRecord,
-    ticketType: priority,
-  });
+  // Get credit cost from organization config (or default)
+  const creditCostResult = await getServiceCreditCost(branch.organization_id, priority);
+  const ticketCost = creditCostResult.success ? creditCostResult.data.creditCost : 1;
 
   if (useCredits && ticketCost > 0) {
     const creditResult = await debitCredits(userId, ticketCost, {
@@ -91,15 +90,14 @@ export const bookTicket = async ({
       return {
         success: false,
         status: 402,
-        error: 'Insufficient credits to book this ticket',
+        error: "Insufficient credits to book this ticket",
         required: ticketCost,
         balance: creditResult.balance || 0,
       };
     }
   }
-  console.log("Ticket cost:", ticketCost, "Credits used:", useCredits ? ticketCost : 0);
 
-  const ticketId = generateId('tkt');
+  const ticketId = generateId("tkt");
   const ticketNumber = generateTicketNumber();
 
   const { data: ticket, error: createError } = await createTicket({
@@ -108,7 +106,7 @@ export const bookTicket = async ({
     customer_name: customerName,
     service,
     priority,
-    status: 'waiting',
+    status: "waiting",
     branch_id: branchId,
     organization_id: branch.organization_id,
     counter: assignedCounter?.id || null,
@@ -121,7 +119,7 @@ export const bookTicket = async ({
     return {
       success: false,
       status: 500,
-      error: 'Failed to create ticket',
+      error: "Failed to create ticket",
     };
   }
 
@@ -137,16 +135,16 @@ export const bookTicket = async ({
     return {
       success: false,
       status: 503,
-      error: 'Queue engine unavailable. Please try again later.',
+      error: "Queue engine unavailable. Please try again later.",
     };
   }
 
   const enginePosition = engineResult.data.position;
 
   await supabase
-    .from('tickets')
+    .from("tickets")
     .update({ position: enginePosition })
-    .eq('id', ticketId);
+    .eq("id", ticketId);
 
   return {
     success: true,
@@ -162,9 +160,9 @@ export const bookTicket = async ({
 };
 
 const generateTicketNumber = () => {
-  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+  const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
   const letter = letters[Math.floor(Math.random() * letters.length)];
-  const number = String(Math.floor(Math.random() * 1000)).padStart(3, '0');
+  const number = String(Math.floor(Math.random() * 1000)).padStart(3, "0");
   return `${letter}-${number}`;
 };
 
@@ -177,9 +175,12 @@ const calculateEstimatedWait = (queuePosition, priority) => {
   };
 
   const multiplier = priorityMultiplier[priority] || 1;
-  const estimatedMinutes = Math.ceil(queuePosition * baseWaitPerPerson * multiplier);
+  const estimatedMinutes = Math.ceil(
+    queuePosition * baseWaitPerPerson * multiplier,
+  );
 
-  if (priority === 'vvip') return '0 minutes (Priority)';
-  if (priority === 'vip') return `~${Math.ceil(estimatedMinutes * 0.5)} minutes (Priority)`;
+  if (priority === "vvip") return "0 minutes (Priority)";
+  if (priority === "vip")
+    return `~${Math.ceil(estimatedMinutes * 0.5)} minutes (Priority)`;
   return `~${estimatedMinutes} minutes`;
 };

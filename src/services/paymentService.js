@@ -175,6 +175,11 @@ export const verifyPaymentByRef = async (txRef) => {
     );
 
     const data = await response.json();
+    console.log("========== FLUTTERWAVE INITIALIZE ==========");
+console.log("Status:", response.status);
+console.log(JSON.stringify(data, null, 2));
+console.log("Generated txRef:", txRef);
+console.log("===========================================");
 
     if (data.status === 'success') {
       const transaction = data.data;

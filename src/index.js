@@ -21,6 +21,7 @@ import billingRoutes from './routes/billing.js';
 import settingsRoutes from './routes/settings.js';
 import counterRoutes from './routes/counter.js';
 import creditsRoutes from './routes/credits.js';
+import passesRoutes from './routes/passes.js';
 import transactionRoutes from './routes/transactions.js';
 import { handleFlutterwaveWebhook } from './services/webhookHandler.js';
 
@@ -59,6 +60,7 @@ app.use('/api/notifications', notificationsRoutes);
 app.use('/billing', billingRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/credits', creditsRoutes);
+app.use('/api/passes', passesRoutes);
 app.use('/api/transactions', transactionRoutes);
 
 // Webhook endpoint (no auth - verified by signature)

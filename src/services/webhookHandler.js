@@ -1,6 +1,6 @@
 import { supabase, supabaseService } from '../config/supabase.js';
 import { processPriorityWithEngine } from '../services/engineService.js';
-import { recordTransaction, calculateRevenueSplit, recordServicePayment, recordPriorityRevenueSplit, grantCredits, getCreditAllowanceFromPlan } from '../services/financialService.js';
+import { recordTransaction, calculateRevenueSplit, recordServicePayment, recordPriorityRevenueSplit, grantCredits, getCreditAllowanceFromPlan, processQueuePassPurchase } from '../services/financialService.js';
 import { checkQueueRestrictions } from '../middleware/rateLimiter.js';
 import { generateId } from '../utils/auth.js';
 import { verifyPaymentByRef, updatePaymentStatus } from './paymentService.js';
@@ -122,6 +122,32 @@ const handlePaymentSuccess = async (paymentData) => {
           console.error('Failed to record service payment from webhook:', servicePaymentResult.error);
         } else {
           console.log(`Service payment processed by webhook for tx_ref: ${tx_ref}`);
+        }
+      }
+    }
+
+    // Handle QueuePass purchases
+    if (paymentRecord?.payment_type === 'queue_pass_purchase' || verified.meta?.type === 'queue_pass_purchase') {
+      const passId = paymentRecord?.pass_id || verified.meta?.passId;
+      const userId = paymentRecord?.user_id || verified.meta?.userId;
+
+      if (!passId || !userId) {
+        console.error('Missing queue pass purchase metadata:', {
+          passId,
+          userId,
+        });
+      } else {
+        const purchaseResult = await processQueuePassPurchase({
+          userId,
+          passId,
+          flutterWaveReference: tx_ref,
+          amountPaid: parseFloat(verified.amount),
+        });
+
+        if (!purchaseResult.success) {
+          console.error('Failed to process queue pass purchase from webhook:', purchaseResult.error);
+        } else {
+          console.log(`Queue pass purchase processed by webhook for tx_ref: ${tx_ref}`);
         }
       }
     }

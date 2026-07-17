@@ -838,6 +838,271 @@ export const getServicePaymentHistory = async (organizationId, filters = {}) => 
   }
 };
 
+// Get QueuePass catalogue (customer-facing products)
+export const getQueuePassCatalogue = async (organizationId = null) => {
+  try {
+    let query = supabase
+      .from('queue_passes')
+      .select('*')
+      .eq('is_active', true)
+      .order('display_order', { ascending: true });
+
+    // If org provided, include org-specific passes + global defaults
+    if (organizationId) {
+      const { data, error } = await query;
+      if (error) throw error;
+
+      // Filter to include org-specific (organization_id matches) or global (organization_id is null)
+      const passes = (data || []).filter(
+        p => p.organization_id === organizationId || p.organization_id === null
+      );
+
+      return { success: true, data: passes };
+    } else {
+      // Return only global passes (organization_id is null)
+      query = query.is('organization_id', null);
+      const { data, error } = await query;
+      if (error) throw error;
+      return { success: true, data: data || [] };
+    }
+  } catch (error) {
+    console.error('Get queue pass catalogue error:', error);
+    return { success: false, error: error.message };
+  }
+};
+
+/**
+ * Get service credit cost based on organization configuration
+ * Falls back to hardcoded defaults if no config exists
+ */
+export const getServiceCreditCost = async (organizationId, serviceType = 'standard') => {
+  try {
+    // Normalize service type
+    const normalizedType = String(serviceType || 'standard').trim().toLowerCase();
+
+    // Try to get org-specific config
+    const { data, error } = await supabase
+      .from('service_credit_config')
+      .select('credit_cost')
+      .eq('organization_id', organizationId)
+      .eq('service_type', normalizedType)
+      .eq('is_active', true)
+      .maybeSingle();
+
+    if (error && error.code !== 'PGRST116') {
+      throw error;
+    }
+
+    // If found, return the configured cost
+    if (data) {
+      return { success: true, data: { creditCost: Number(data.credit_cost) } };
+    }
+
+    // Fallback to hardcoded defaults
+    const defaultCreditMap = {
+      standard: 1,
+      regular: 1,
+      normal: 1,
+      vip: 3,
+      vvip: 5,
+    };
+
+    const creditCost = defaultCreditMap[normalizedType] || 1;
+
+    return {
+      success: true,
+      data: { creditCost, isDefault: true },
+    };
+  } catch (error) {
+    console.error('Get service credit cost error:', error);
+    return { success: false, error: error.message };
+  }
+};
+
+/**
+ * Process QueuePass purchase
+ * Records purchase and grants credits to user
+ */
+export const processQueuePassPurchase = async ({
+  userId,
+  passId,
+  flutterWaveReference,
+  amountPaid,
+  organizationId = null,
+}) => {
+  try {
+    // Get pass details
+    const { data: pass, error: passError } = await supabase
+      .from('queue_passes')
+      .select('*')
+      .eq('id', passId)
+      .single();
+
+    if (passError || !pass) {
+      return { success: false, error: 'Queue pass not found' };
+    }
+
+    // Create purchase record
+    const purchaseId = generateId('qpp');
+
+    const { data: purchase, error: purchaseError } = await supabase
+      .from('queue_pass_purchases')
+      .insert([
+        {
+          id: purchaseId,
+          user_id: userId,
+          pass_id: passId,
+          organization_id: organizationId || pass.organization_id,
+          flutterwave_reference: flutterWaveReference,
+          amount_paid: amountPaid,
+          credits_granted: pass.credits_granted,
+          bonus_credits: pass.bonus_credits,
+          total_credits: pass.credits_granted + pass.bonus_credits,
+          status: 'completed',
+          completed_at: new Date().toISOString(),
+        },
+      ])
+      .select()
+      .single();
+
+    if (purchaseError) throw purchaseError;
+
+    // Grant credits to user
+    const totalCredits = pass.credits_granted + pass.bonus_credits;
+
+    const creditResult = await grantCredits(
+      userId,
+      totalCredits,
+      'queue_pass_purchase',
+      `Purchased ${pass.name}`,
+      {
+        passId,
+        passName: pass.name,
+        purchaseId,
+        baseCredits: pass.credits_granted,
+        bonusCredits: pass.bonus_credits,
+        flutterWaveReference,
+      },
+      'QUEUE_PASS_CREDIT'
+    );
+
+    if (!creditResult.success) {
+      // Rollback purchase record
+      await supabase.from('queue_pass_purchases').delete().eq('id', purchaseId);
+      return { success: false, error: 'Failed to grant credits' };
+    }
+
+    // Record revenue split transaction (70% org, 30% platform)
+    const split = calculateRevenueSplit(amountPaid);
+
+    const orgTxnId = generateId('txn');
+    await supabase
+      .from('transactions')
+      .insert([
+        {
+          id: orgTxnId,
+          user_id: userId,
+          organization_id: organizationId || pass.organization_id,
+          type: 'QUEUE_PASS_REVENUE_SHARE',
+          amount: split.organizationAmount,
+          currency: 'NGN',
+          status: 'COMPLETED',
+          payment_method: 'flutterwave',
+          reference: `${flutterWaveReference}-ORG-SHARE`,
+          description: `70% revenue share for ${pass.name}`,
+          metadata: {
+            purchaseId,
+            passId,
+            sharePercentage: 70,
+          },
+          created_at: new Date().toISOString(),
+          completed_at: new Date().toISOString(),
+        },
+      ]);
+
+    const platformTxnId = generateId('txn');
+    await supabase
+      .from('transactions')
+      .insert([
+        {
+          id: platformTxnId,
+          user_id: userId,
+          type: 'QUEUE_PASS_REVENUE_SHARE',
+          amount: split.qatalystAmount,
+          currency: 'NGN',
+          status: 'COMPLETED',
+          payment_method: 'flutterwave',
+          reference: `${flutterWaveReference}-PLATFORM-SHARE`,
+          description: `30% platform revenue share for ${pass.name}`,
+          metadata: {
+            purchaseId,
+            passId,
+            sharePercentage: 30,
+            recipientType: 'PLATFORM',
+          },
+          created_at: new Date().toISOString(),
+          completed_at: new Date().toISOString(),
+        },
+      ]);
+
+    return {
+      success: true,
+      data: {
+        purchase,
+        creditsGranted: totalCredits,
+        revenueSplit: split,
+      },
+    };
+  } catch (error) {
+    console.error('Process queue pass purchase error:', error);
+    return { success: false, error: error.message };
+  }
+};
+
+/**
+ * Get user's QueuePass purchase history
+ */
+export const getQueuePassPurchaseHistory = async (userId, filters = {}) => {
+  try {
+    let query = supabase
+      .from('queue_pass_purchases')
+      .select(`
+        *,
+        queue_passes (
+          id,
+          name,
+          description,
+          price,
+          currency
+        )
+      `)
+      .eq('user_id', userId)
+      .order('purchased_at', { ascending: false });
+
+    if (filters.status) {
+      query = query.eq('status', filters.status);
+    }
+    if (filters.limit) {
+      query = query.limit(filters.limit);
+    }
+
+    const { data, error } = await query;
+
+    if (error) throw error;
+
+    return {
+      success: true,
+      data: {
+        purchases: data || [],
+        count: data?.length || 0,
+      },
+    };
+  } catch (error) {
+    console.error('Get queue pass purchase history error:', error);
+    return { success: false, error: error.message };
+  }
+};
+
 export default {
   recordTransaction,
   calculateRevenueSplit,
@@ -855,5 +1120,10 @@ export default {
   calculateServicePaymentSplit,
   recordServicePayment,
   getServicePaymentHistory,
+  // QueuePass functions
+  getQueuePassCatalogue,
+  getServiceCreditCost,
+  processQueuePassPurchase,
+  getQueuePassPurchaseHistory,
   REVENUE_SPLIT,
 };
