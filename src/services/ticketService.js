@@ -7,19 +7,33 @@ import { getServiceCreditCost, debitCredits } from "./financialService.js";
 export const bookTicket = async ({
   userId,
   customerName,
-  service,
-  priority = "normal",
+  serviceId,
+  priority = "standard",
   branchId,
   useCredits = true,
 }) => {
-  if (!customerName || !service || !branchId) {
+  if (!serviceId || !branchId) {
     return {
       success: false,
       status: 400,
-      error: "customerName, service, and branchId are required",
+      error: "customerName, serviceId, and branchId are required",
     };
   }
-
+  //check if serviceId belongs to service_credit_config and select service name from services table.
+   const { data: serviceConfig, error: serviceConfigError } = await supabase
+    .from("service_credit_config")
+    .select(`*,services(name)`)
+    .eq("service_id", serviceId)
+    .maybeSingle();
+    if(serviceConfigError || !serviceConfig) {
+    return {
+      success: false,
+      status: 400,
+      message: "Invalid service ID",
+    };
+  }
+  console.log(serviceConfig);
+  const service = serviceConfig.services?.name;
   const { data: branch, error: branchError } = await getBranchById(branchId);
 
   if (branchError || !branch) {
@@ -64,13 +78,13 @@ export const bookTicket = async ({
       }
     }
   }
-
+//
   const { data: serviceRecord } = await supabase
     .from("services")
     .select("id, price, currency")
     .eq("organization_id", branch.organization_id)
     .eq("branch_id", branchId)
-    .eq("name", service)
+    .eq("id", serviceId)
     .eq("status", "active")
     .maybeSingle();
 
@@ -80,7 +94,7 @@ export const bookTicket = async ({
 
   if (useCredits && ticketCost > 0) {
     const creditResult = await debitCredits(userId, ticketCost, {
-      service,
+      serviceId,
       branchId,
       priority,
       organizationId: branch.organization_id,
@@ -99,7 +113,7 @@ export const bookTicket = async ({
 
   const ticketId = generateId("tkt");
   const ticketNumber = generateTicketNumber();
-
+//pass service name to ticket creation
   const { data: ticket, error: createError } = await createTicket({
     id: ticketId,
     ticket_number: ticketNumber,
@@ -116,6 +130,7 @@ export const bookTicket = async ({
   });
 
   if (createError) {
+    console.error("Error creating ticket:", createError);
     return {
       success: false,
       status: 500,

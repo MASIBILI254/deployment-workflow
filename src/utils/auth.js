@@ -5,9 +5,11 @@ import { v4 as uuidv4 } from 'uuid';
 export const generateToken = (user) => {
   const payload = {
     id: user.id,
+     name: user.name,
     role: user.role,
     organizationId: user.organizationId,
   };
+  console.log(payload);
   const token = jwt.sign(
      payload,
     process.env.JWT_SECRET,

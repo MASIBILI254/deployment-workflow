@@ -62,10 +62,12 @@ router.post('/login-user', async (req, res) => {
     return res.status(401).json({ error: 'Invalid credentials' });
   }
   const token = generateToken({
-    id: user.id,
-    email: user.email,
-    role: user.role,
-  });
+  id: user.id,
+  name: user.name,
+  email: user.email,
+  role: user.role,
+  organizationId: user.organization_id,
+});
   const userData = {
     id: user.id,
     email: user.email,

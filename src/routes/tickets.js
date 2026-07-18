@@ -54,22 +54,26 @@ router.get('/get-ticket/:userId', authenticateToken, async (req, res) => {
 // book a ticket
 router.post('/add-ticket', authenticateToken, async (req, res) => {
   try {
+    console.log(req.user);
     const userId = req.user.id;
-    const { customerName, service, priority = 'normal', branchId, useCredits = true } = req.body;
-
+    const name = req.user.name;
+    const { customerName, serviceId, priority = 'normal', branchId, useCredits = true } = req.body;
     const result = await bookTicket({
       userId,
-      customerName,
-      service,
+      customerName:name,
+      serviceId,
       priority,
       branchId,
       useCredits,
     });
-
+console.log("bookTicket result:", JSON.stringify(result, null, 2));
     if (!result.success) {
-      return res.status(result.status || 400).json({ error: result.error, ...(result.balance !== undefined && 
-        { balance: result.balance }), ...(result.required !== undefined && { required: result.required }) });
-    }
+  return res.status(result.status || 400).json({
+    error: result.error || result.message,
+    ...(result.balance !== undefined && { balance: result.balance }),
+    ...(result.required !== undefined && { required: result.required })
+  });
+}
 
     return res.json(result.ticket);
   } catch (error) {

@@ -838,7 +838,7 @@ export const getServicePaymentHistory = async (organizationId, filters = {}) => 
   }
 };
 
-// Get QueuePass catalogue (customer-facing products)
+ //Get QueuePass catalogue (customer-facing products)
 export const getQueuePassCatalogue = async (organizationId = null) => {
   try {
     let query = supabase
