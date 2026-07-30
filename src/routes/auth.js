@@ -123,8 +123,9 @@ router.post('/register', async (req, res) => {
   res.status(201).json({"user registered successfully": user });
 });
 
-// Logout (client-side, but endpoint for audit logging)
+// Logout endpoint
 router.post('/logout', (req, res) => {
+
   res.json({ message: 'Logged out successfully' });
 });
 

@@ -16,7 +16,7 @@ export const bookTicket = async ({
     return {
       success: false,
       status: 400,
-      error: "customerName, serviceId, and branchId are required",
+      error: "serviceId, and branchId are required",
     };
   }
   //check if serviceId belongs to service_credit_config and select service name from services table.
@@ -32,7 +32,6 @@ export const bookTicket = async ({
       message: "Invalid service ID",
     };
   }
-  console.log(serviceConfig);
   const service = serviceConfig.services?.name;
   const { data: branch, error: branchError } = await getBranchById(branchId);
 
