@@ -59,8 +59,6 @@ export const initializePayment = async ({
 
     // Check for specific Flutterwave errors
     if (response.status === 401) {
-      console.error('Authentication Error: Invalid API keys');
-      console.error('Secret Key being used:', flutterwaveConfig.secretKey?.substring(0, 10) + '...');
       throw new Error('Invalid authorization key. Please check your Flutterwave API keys in .env file.');
     }
     
