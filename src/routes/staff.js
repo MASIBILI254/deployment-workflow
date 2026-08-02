@@ -9,7 +9,8 @@ import { getStaff, getStaffById, createStaff,
   getStaffByEmail,
   getStaffByOrganizationId,
   getStaffByBranchId,
-  getStaffBranch
+  getStaffBranch,
+  getUserBYEmail
 } from '../utils/database.js';
 
 const router = express.Router();
@@ -209,7 +210,7 @@ router.post('/reset-password', async (req, res) => {
   }
 
   try {
-    const { data: staff, error } = await getStaffByEmail(email);
+    const { data: staff, error } = await getUserBYEmail(email);
 
     if (error || !staff) {
       return res.status(404).json({ error: 'Staff not found' });
