@@ -213,7 +213,7 @@ router.post('/reset-password', async (req, res) => {
     const { data: staff, error } = await getUserBYEmail(email);
 
     if (error || !staff) {
-      return res.status(404).json({ error: 'Staff not found' });
+      return res.status(404).json({ error: 'User not found' });
     }
     const hashedPassword = await bycrpt.hash(newPassword, 10);
 
