@@ -10,7 +10,8 @@ import { getStaff, getStaffById, createStaff,
   getStaffByOrganizationId,
   getStaffByBranchId,
   getStaffBranch,
-  getUserBYEmail
+  getUserBYEmail,
+  updateUser
 } from '../utils/database.js';
 
 const router = express.Router();
@@ -218,12 +219,13 @@ router.post('/reset-password', async (req, res) => {
     const hashedPassword = await bycrpt.hash(newPassword, 10);
 
     // Update the password and set reset_password to true
-    const { data: updatedStaff, error: updateError } = await updateStaff(staff.id, {
+    const { data: updatedStaff, error: updateError } = await updateUser(staff.id, {
       password_hash: hashedPassword,
       reset_password: true,
     });
 
     if (updateError) {
+      console.error('Error resetting password:', updateError);
       return res.status(500).json({ error: 'Failed to reset password' });
     }
     res.json({ message: 'Password reset successfully', updatedStaff });
