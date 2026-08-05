@@ -216,7 +216,7 @@ export const getStaffBranch = async (userId) => {
   const { data, error } = await supabase
     .from("users")
     .select(`branches (id,name, location)`)
-    .eq("id", staffId)
+    .eq("id", userId)
     .single();
   return { data, error };
 }
