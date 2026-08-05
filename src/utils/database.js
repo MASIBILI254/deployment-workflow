@@ -156,7 +156,7 @@ export const getStaffById = async (id) => {
 
 export const createStaff = async (staffData) => {
   const { data, error } = await supabase
-    .from("staff")
+    .from("users")
     .insert([staffData])
     .select()
     .single();
@@ -197,7 +197,7 @@ export const getStaffByOrganizationId = async (orgId) => {
 //getting staff by email
 export const getStaffByEmail = async (email) => {
   const { data, error } = await supabase
-    .from("staff")
+    .from("users")
     .select("*")
     .eq("email", email)
     .single();
