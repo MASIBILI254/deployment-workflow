@@ -243,7 +243,7 @@ router.post('/initiate-payment', authenticateToken, authorize('org_admin','staff
 
     // Get staff details for customer info
     const { data: staff, error: userError } = await supabase
-      .from('staff')
+      .from('users')
       .select('*')
       .eq('id', req.user.id)
       .single();

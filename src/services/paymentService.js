@@ -212,7 +212,7 @@ console.log("===========================================");
 const createPaymentRecord = async (paymentData) => {
   try {
     const { data, error } = await supabase
-      .from('payments')
+      .from('transactions')
       .insert([paymentData])
       .select()
       .single();
