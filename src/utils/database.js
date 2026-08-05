@@ -147,7 +147,7 @@ export const getStaff = async (filters = {}) => {
 
 export const getStaffById = async (id) => {
   const { data, error } = await supabase
-    .from("staff")
+    .from("users")
     .select("*")
     .eq("id", id)
     .single();
@@ -165,7 +165,7 @@ export const createStaff = async (staffData) => {
 
 export const updateStaff = async (id, updates) => {
   const { data, error } = await supabase
-    .from("staff")
+    .from("users")
     .update(updates)
     .eq("id", id)
     .select()
@@ -175,7 +175,7 @@ export const updateStaff = async (id, updates) => {
 
 export const getStaffByOrganizationId = async (orgId) => {
   const { data, error } = await supabase
-    .from("staff")
+    .from("users")
     .select(`
       name,
       email,
@@ -206,7 +206,7 @@ export const getStaffByEmail = async (email) => {
 //get staff by branch id
 export const getStaffByBranchId = async (branchId) => {
   const { data, error } = await supabase
-    .from("staff")
+    .from("users")
     .select("*")
     .eq("branch_id", branchId);
   return { data, error };
@@ -214,7 +214,7 @@ export const getStaffByBranchId = async (branchId) => {
 //get staff branch
 export const getStaffBranch = async (staffId) => {
   const { data, error } = await supabase
-    .from("staff")
+    .from("users")
     .select(`branches (id,name, location)`)
     .eq("id", staffId)
     .single();
