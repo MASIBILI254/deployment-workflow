@@ -212,7 +212,7 @@ export const getStaffByBranchId = async (branchId) => {
   return { data, error };
 }
 //get staff branch
-export const getStaffBranch = async (staffId) => {
+export const getStaffBranch = async (userId) => {
   const { data, error } = await supabase
     .from("users")
     .select(`branches (id,name, location)`)

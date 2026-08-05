@@ -292,11 +292,11 @@ router.get('/branch/:branchId', authenticateToken, async (req, res) => {
   }
 });
 // Get staff branch details
-router.get('/staff-branch/:staffId', authenticateToken, async (req, res) => {
-  const { staffId } = req.params;
+router.get('/staff-branch/:userId', authenticateToken, async (req, res) => {
+  const { userId } = req.params;
 
   try {
-    const { data, error } = await getStaffBranch(staffId);
+    const { data, error } = await getStaffBranch(userId);
 console.log('Staff branch details:', data);
     if (error) {
       return res.status(500).json({ error: 'Failed to fetch staff branch details' });
