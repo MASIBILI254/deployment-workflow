@@ -298,12 +298,15 @@ router.get('/staff-branch/:userId', authenticateToken, async (req, res) => {
   try {
     const { data, error } = await getStaffBranch(userId);
 console.log('Staff branch details:', data);
+
     if (error) {
       return res.status(500).json({ error: 'Failed to fetch staff branch details' });
+
     }
 
     res.json(data);
   } catch (error) {
+       console.log('Error fetching staff branch details:', error);
     res.status(500).json({ error: 'Failed to fetch staff branch details' });
   }
 });
