@@ -54,7 +54,6 @@ router.get('/get-ticket/:userId', authenticateToken, async (req, res) => {
 // book a ticket
 router.post('/add-ticket', authenticateToken, async (req, res) => {
   try {
-    console.log(req.user);
     const userId = req.user.id;
     const name = req.user.name;
     const { customerName, serviceId, priority = 'normal', branchId, useCredits = true } = req.body;
@@ -66,7 +65,6 @@ router.post('/add-ticket', authenticateToken, async (req, res) => {
       branchId,
       useCredits,
     });
-console.log("bookTicket result:", JSON.stringify(result, null, 2));
     if (!result.success) {
   return res.status(result.status || 400).json({
     error: result.error || result.message,
@@ -77,7 +75,7 @@ console.log("bookTicket result:", JSON.stringify(result, null, 2));
 
     return res.json(result.ticket);
   } catch (error) {
-    console.error('Book ticket error:', error);
+    console.error('Error booking ticket:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 });

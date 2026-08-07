@@ -19,7 +19,19 @@ export const initializePayment = async ({
   metadata = {},
 }) => {
   try {
-    const txRef = `TX-${generateId('tx')}-${Date.now()}`;
+    const allowedPaymentTypes = [
+      "subscription",
+      "queuepass_purchase",
+    ];
+
+    if (!allowedPaymentTypes.includes(paymentType)) {
+      throw new Error(
+        `Invalid payment type. Expected one of: ${allowedPaymentTypes.join(", ")}`
+      );
+    }
+
+    const txRef = `TX-${generateId("tx")}-${Date.now()}`;
+
     const txMetadata = {
       organizationId,
       organizationName,
@@ -73,8 +85,8 @@ export const initializePayment = async ({
         id: generateId('pay'),
         organization_id: organizationId,
         user_id: metadata.userId || null,
-        service_id: paymentType === 'service' ? planId : null,
-        plan_id: paymentType === 'subscription' ? planId : null,
+        pass_id: paymentType === "queuepass_purchase" ? metadata.passId: null,
+        plan_id: paymentType === "subscription" ? planId : null,
         tx_ref: txRef,
         amount,
         currency,
@@ -173,15 +185,10 @@ export const verifyPaymentByRef = async (txRef) => {
     );
 
     const data = await response.json();
-    console.log("========== FLUTTERWAVE INITIALIZE ==========");
-console.log("Status:", response.status);
-console.log(JSON.stringify(data, null, 2));
-console.log("Generated txRef:", txRef);
-console.log("===========================================");
+    
 
     if (data.status === 'success') {
       const transaction = data.data;
-      
       return {
         success: true,
         data: {
@@ -195,10 +202,10 @@ console.log("===========================================");
         },
       };
     } else {
+      console.error('Flutterwave payment verification failed:', data);
       throw new Error(data.message || 'Payment verification failed');
     }
   } catch (error) {
-    console.error('Flutterwave payment verification error:', error);
     return {
       success: false,
       error: error.message || 'Failed to verify payment',
@@ -212,7 +219,7 @@ console.log("===========================================");
 const createPaymentRecord = async (paymentData) => {
   try {
     const { data, error } = await supabase
-      .from('transactions')
+      .from('payments')
       .insert([paymentData])
       .select()
       .single();

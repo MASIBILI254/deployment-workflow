@@ -90,9 +90,11 @@ export const bookTicket = async ({
   // Get credit cost from organization config (or default)
   const creditCostResult = await getServiceCreditCost(branch.organization_id, priority);
   const ticketCost = creditCostResult.success ? creditCostResult.data.creditCost : 1;
-
+const ticketId = generateId("tkt");
+  const ticketNumber = generateTicketNumber();
   if (useCredits && ticketCost > 0) {
     const creditResult = await debitCredits(userId, ticketCost, {
+      ticketId,
       serviceId,
       branchId,
       priority,
@@ -110,8 +112,7 @@ export const bookTicket = async ({
     }
   }
 
-  const ticketId = generateId("tkt");
-  const ticketNumber = generateTicketNumber();
+  
 //pass service name to ticket creation
   const { data: ticket, error: createError } = await createTicket({
     id: ticketId,

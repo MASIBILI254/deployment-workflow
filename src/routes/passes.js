@@ -159,18 +159,23 @@ router.post("/initiate-purchase", authenticateToken, async (req, res) => {
 
     // Initialize Flutterwave payment
     const paymentResult = await initializePayment({
-      userId,
-      email: user.email,
-      amount: pass.price,
-      currency: pass.currency || "NGN",
-      description: `QueuePass Purchase: ${pass.name}`,
-      metadata: {
-        type: "queue_pass_purchase",
-        passId,
-        passName: pass.name,
-        credits: pass.credits_granted + pass.bonus_credits,
-      },
-    });
+  email: user.email,
+  name: user.name,
+  amount: pass.price,
+  currency: pass.currency || "NGN",
+
+  paymentType: "queuepass_purchase",
+
+  description: `QueuePass Purchase: ${pass.name}`,
+
+  metadata: {
+    userId,
+    passId,
+    passName: pass.name,
+    credits: pass.credits_granted + pass.bonus_credits,
+    type: "queue_pass_purchase",
+  },
+});
 
     if (!paymentResult.success) {
       return res.status(400).json({ error: paymentResult.error });
@@ -185,53 +190,6 @@ router.post("/initiate-purchase", authenticateToken, async (req, res) => {
     return res.status(500).json({ error: "Failed to initiate payment" });
   }
 });
-
-/**
- * POST /passes/confirm-purchase - Verify payment and grant credits
- */
-router.post("/confirm-purchase", authenticateToken, async (req, res) => {
-  try {
-    const userId = req.user.id;
-    const { txRef, passId } = req.body;
-
-    if (!txRef || !passId) {
-      return res.status(400).json({
-        error: "txRef and passId are required",
-      });
-    }
-
-    // Verify payment with Flutterwave
-    const verifyResult = await verifyPaymentByRef(txRef);
-    console.log("Verify payment result:", verifyResult);
-
-    if (!verifyResult.success) {
-      return res.status(400).json({ error: verifyResult.error });
-    }
-
-    const payment = verifyResult.data;
-
-    // Process purchase and grant credits
-    const purchaseResult = await processQueuePassPurchase({
-      userId,
-      passId,
-      flutterWaveReference: flutterwaveReference,
-      amountPaid: payment.amount,
-    });
-
-    if (!purchaseResult.success) {
-      return res.status(500).json({ error: purchaseResult.error });
-    }
-
-    return res.json({
-      success: true,
-      data: purchaseResult.data,
-    });
-  } catch (error) {
-    console.error("Confirm purchase error:", error);
-    return res.status(500).json({ error: "Failed to confirm purchase" });
-  }
-});
-
 
  //POST /passes/admin/create - Create new QueuePass
 router.post(

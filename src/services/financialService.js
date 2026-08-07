@@ -308,10 +308,11 @@ export const debitCredits = async (userId, amount, metadata = {}, type = 'TICKET
       .single();
 
     if (updateError) throw updateError;
-
+console.log("Transaction ticket ID:", metadata.ticketId);
     await recordTransaction({
       userId,
       organizationId: wallet.organization_id,
+      ticketId: metadata.ticketId,
       type,
       amount,
       currency: 'NGN',
@@ -931,7 +932,7 @@ export const processQueuePassPurchase = async ({
   organizationId = null,
 }) => {
   try {
-    // Get pass details
+    // 1. Get QueuePass
     const { data: pass, error: passError } = await supabase
       .from('queue_passes')
       .select('*')
@@ -939,10 +940,21 @@ export const processQueuePassPurchase = async ({
       .single();
 
     if (passError || !pass) {
-      return { success: false, error: 'Queue pass not found' };
+      return {
+        success: false,
+        error: 'Queue pass not found',
+      };
     }
 
-    // Create purchase record
+    // 2. Validate amount
+    if (Number(amountPaid) < Number(pass.price)) {
+      return {
+        success: false,
+        error: 'Amount paid is less than QueuePass price',
+      };
+    }
+
+    // 3. Create purchase record
     const purchaseId = generateId('qpp');
 
     const { data: purchase, error: purchaseError } = await supabase
@@ -967,7 +979,7 @@ export const processQueuePassPurchase = async ({
 
     if (purchaseError) throw purchaseError;
 
-    // Grant credits to user
+    // 4. Grant credits to user
     const totalCredits = pass.credits_granted + pass.bonus_credits;
 
     const creditResult = await grantCredits(
@@ -987,63 +999,58 @@ export const processQueuePassPurchase = async ({
     );
 
     if (!creditResult.success) {
-      // Rollback purchase record
       await supabase.from('queue_pass_purchases').delete().eq('id', purchaseId);
       return { success: false, error: 'Failed to grant credits' };
     }
 
-    // Record revenue split transaction (70% org, 30% platform)
+    // 5. Record revenue split transaction (70% org, 30% platform)
     const split = calculateRevenueSplit(amountPaid);
 
     const orgTxnId = generateId('txn');
-    await supabase
-      .from('transactions')
-      .insert([
-        {
-          id: orgTxnId,
-          user_id: userId,
-          organization_id: organizationId || pass.organization_id,
-          type: 'QUEUE_PASS_REVENUE_SHARE',
-          amount: split.organizationAmount,
-          currency: 'NGN',
-          status: 'COMPLETED',
-          payment_method: 'flutterwave',
-          reference: `${flutterWaveReference}-ORG-SHARE`,
-          description: `70% revenue share for ${pass.name}`,
-          metadata: {
-            purchaseId,
-            passId,
-            sharePercentage: 70,
-          },
-          created_at: new Date().toISOString(),
-          completed_at: new Date().toISOString(),
+    await supabase.from('transactions').insert([
+      {
+        id: orgTxnId,
+        user_id: userId,
+        organization_id: organizationId || pass.organization_id,
+        type: 'QUEUE_PASS_REVENUE_SHARE',
+        amount: split.organizationAmount,
+        currency: 'NGN',
+        status: 'COMPLETED',
+        payment_method: 'flutterwave',
+        reference: `${flutterWaveReference}-ORG-SHARE`,
+        description: `70% revenue share for ${pass.name}`,
+        metadata: {
+          purchaseId,
+          passId,
+          sharePercentage: 70,
         },
-      ]);
+        created_at: new Date().toISOString(),
+        completed_at: new Date().toISOString(),
+      },
+    ]);
 
     const platformTxnId = generateId('txn');
-    await supabase
-      .from('transactions')
-      .insert([
-        {
-          id: platformTxnId,
-          user_id: userId,
-          type: 'QUEUE_PASS_REVENUE_SHARE',
-          amount: split.qatalystAmount,
-          currency: 'NGN',
-          status: 'COMPLETED',
-          payment_method: 'flutterwave',
-          reference: `${flutterWaveReference}-PLATFORM-SHARE`,
-          description: `30% platform revenue share for ${pass.name}`,
-          metadata: {
-            purchaseId,
-            passId,
-            sharePercentage: 30,
-            recipientType: 'PLATFORM',
-          },
-          created_at: new Date().toISOString(),
-          completed_at: new Date().toISOString(),
+    await supabase.from('transactions').insert([
+      {
+        id: platformTxnId,
+        user_id: userId,
+        type: 'QUEUE_PASS_REVENUE_SHARE',
+        amount: split.qatalystAmount,
+        currency: 'NGN',
+        status: 'COMPLETED',
+        payment_method: 'flutterwave',
+        reference: `${flutterWaveReference}-PLATFORM-SHARE`,
+        description: `30% platform revenue share for ${pass.name}`,
+        metadata: {
+          purchaseId,
+          passId,
+          sharePercentage: 30,
+          recipientType: 'PLATFORM',
         },
-      ]);
+        created_at: new Date().toISOString(),
+        completed_at: new Date().toISOString(),
+      },
+    ]);
 
     return {
       success: true,
