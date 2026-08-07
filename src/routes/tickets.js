@@ -53,6 +53,7 @@ router.get('/get-ticket/:userId', authenticateToken, async (req, res) => {
 
 // book a ticket
 router.post('/add-ticket', authenticateToken, async (req, res) => {
+  console.log("req.user:", req.user);
   try {
     const userId = req.user.id;
     const name = req.user.name;
@@ -65,6 +66,7 @@ router.post('/add-ticket', authenticateToken, async (req, res) => {
       branchId,
       useCredits,
     });
+    console.log('Book ticket result:', result);
     if (!result.success) {
   return res.status(result.status || 400).json({
     error: result.error || result.message,

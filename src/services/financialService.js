@@ -1,5 +1,5 @@
-import { supabase } from '../config/supabase.js';
-import { generateId } from '../utils/auth.js';
+import { supabase } from "../config/supabase.js";
+import { generateId } from "../utils/auth.js";
 
 // Revenue split configuration (70% organization, 30% Qatalyst)
 const REVENUE_SPLIT = {
@@ -16,18 +16,18 @@ export const recordTransaction = async ({
   ticketId,
   type,
   amount,
-  currency = 'NGN',
-  status = 'PENDING',
+  currency = "NGN",
+  status = "PENDING",
   paymentMethod,
   reference,
   description,
   metadata,
 }) => {
   try {
-    const transactionId = generateId('txn');
+    const transactionId = generateId("txn");
 
     const { data, error } = await supabase
-      .from('transactions')
+      .from("transactions")
       .insert([
         {
           id: transactionId,
@@ -52,7 +52,7 @@ export const recordTransaction = async ({
 
     return { success: true, data };
   } catch (error) {
-    console.error('Record transaction error:', error);
+    console.error("Record transaction error:", error);
     return { success: false, error: error.message };
   }
 };
@@ -79,8 +79,8 @@ export const recordPriorityRevenueSplit = async ({
   userId,
   ticketId,
   amount,
-  currency = 'NGN',
-  paymentMethod = 'flutterwave',
+  currency = "NGN",
+  paymentMethod = "flutterwave",
   reference,
   priorityType,
 }) => {
@@ -91,17 +91,18 @@ export const recordPriorityRevenueSplit = async ({
     const qatalystReference = `${reference}-QATALYST-SHARE`;
 
     const { data: existingOrg, error: existingOrgError } = await supabase
-      .from('transactions')
-      .select('*')
-      .eq('reference', orgReference)
+      .from("transactions")
+      .select("*")
+      .eq("reference", orgReference)
       .maybeSingle();
     if (existingOrgError) throw existingOrgError;
 
-    const { data: existingQatalyst, error: existingQatalystError } = await supabase
-      .from('transactions')
-      .select('*')
-      .eq('reference', qatalystReference)
-      .maybeSingle();
+    const { data: existingQatalyst, error: existingQatalystError } =
+      await supabase
+        .from("transactions")
+        .select("*")
+        .eq("reference", qatalystReference)
+        .maybeSingle();
     if (existingQatalystError) throw existingQatalystError;
 
     if (existingOrg && existingQatalyst) {
@@ -115,19 +116,19 @@ export const recordPriorityRevenueSplit = async ({
       };
     }
 
-    const orgTxnId = generateId('txn');
+    const orgTxnId = generateId("txn");
     const { data: orgTxn, error: orgError } = await supabase
-      .from('transactions')
+      .from("transactions")
       .insert([
         {
           id: orgTxnId,
           user_id: userId,
           organization_id: organizationId,
           ticket_id: ticketId,
-          type: 'REVENUE_SHARE',
+          type: "REVENUE_SHARE",
           amount: split.organizationAmount,
           currency,
-          status: 'COMPLETED',
+          status: "COMPLETED",
           payment_method: paymentMethod,
           reference: orgReference,
           description: `70% revenue share for priority purchase ${priorityType}`,
@@ -144,16 +145,16 @@ export const recordPriorityRevenueSplit = async ({
       .single();
     if (orgError) throw orgError;
 
-    const qatalystTxnId = generateId('txn');
+    const qatalystTxnId = generateId("txn");
     const { data: qatalystTxn, error: qatalystError } = await supabase
-      .from('transactions')
+      .from("transactions")
       .insert([
         {
           id: qatalystTxnId,
-          type: 'REVENUE_SHARE',
+          type: "REVENUE_SHARE",
           amount: split.qatalystAmount,
           currency,
-          status: 'COMPLETED',
+          status: "COMPLETED",
           payment_method: paymentMethod,
           reference: qatalystReference,
           description: `30% platform revenue share for priority purchase ${priorityType}`,
@@ -161,7 +162,7 @@ export const recordPriorityRevenueSplit = async ({
             parentTransactionId: transactionId,
             priorityType,
             sharePercentage: 30,
-            recipientType: 'PLATFORM',
+            recipientType: "PLATFORM",
           },
           created_at: new Date().toISOString(),
           completed_at: new Date().toISOString(),
@@ -180,7 +181,7 @@ export const recordPriorityRevenueSplit = async ({
       },
     };
   } catch (error) {
-    console.error('Record priority revenue split error:', error);
+    console.error("Record priority revenue split error:", error);
     return { success: false, error: error.message };
   }
 };
@@ -189,8 +190,15 @@ export const recordPriorityRevenueSplit = async ({
  * Get wallet for a user (create if doesn't exist)
  */
 export const getCreditAllowanceFromPlan = (plan) => {
-  const limits = typeof plan?.limits === 'string' ? JSON.parse(plan.limits) : plan?.limits || {};
-  const credits = limits?.credits ?? limits?.creditAllowance ?? limits?.credit_allowance ?? limits?.credit_balance;
+  const limits =
+    typeof plan?.limits === "string"
+      ? JSON.parse(plan.limits)
+      : plan?.limits || {};
+  const credits =
+    limits?.credits ??
+    limits?.creditAllowance ??
+    limits?.credit_allowance ??
+    limits?.credit_balance;
   const parsed = Number(credits);
 
   return Number.isFinite(parsed) ? parsed : 0;
@@ -199,11 +207,13 @@ export const getCreditAllowanceFromPlan = (plan) => {
 export const getTicketCreditCost = (service) => {
   const ticketType = String(
     service?.ticketType ??
-    service?.ticket_type ??
-    service?.type ??
-    service?.priority ??
-    'regular'
-  ).trim().toLowerCase();
+      service?.ticket_type ??
+      service?.type ??
+      service?.priority ??
+      "regular",
+  )
+    .trim()
+    .toLowerCase();
 
   const creditMap = {
     regular: 1,
@@ -235,27 +245,32 @@ export const getCreditBalance = async (userId) => {
       },
     };
   } catch (error) {
-    console.error('Get credit balance error:', error);
+    console.error("Get credit balance error:", error);
     return { success: false, error: error.message };
   }
 };
 
 export const getCreditHistory = async (userId, filters = {}) => {
   try {
-    const creditTypes = ['TICKET_CREDIT_DEBIT', 'SUBSCRIPTION_CREDIT', 'CREDIT_PURCHASE', 'CREDIT_GRANT'];
+    const creditTypes = [
+      "TICKET_CREDIT_DEBIT",
+      "SUBSCRIPTION_CREDIT",
+      "CREDIT_PURCHASE",
+      "CREDIT_GRANT",
+    ];
 
     let query = supabase
-      .from('transactions')
-      .select('*')
-      .eq('user_id', userId)
-      .in('type', creditTypes)
-      .order('created_at', { ascending: false });
+      .from("transactions")
+      .select("*")
+      .eq("user_id", userId)
+      .in("type", creditTypes)
+      .order("created_at", { ascending: false });
 
     if (filters.type) {
-      query = query.eq('type', filters.type);
+      query = query.eq("type", filters.type);
     }
     if (filters.status) {
-      query = query.eq('status', filters.status);
+      query = query.eq("status", filters.status);
     }
     if (filters.limit) {
       query = query.limit(filters.limit);
@@ -269,17 +284,20 @@ export const getCreditHistory = async (userId, filters = {}) => {
 
     return { success: true, data: data || [] };
   } catch (error) {
-    console.error('Get credit history error:', error);
+    console.error("Get credit history error:", error);
     return { success: false, error: error.message };
   }
 };
 
-export const debitCredits = async (userId, amount, metadata = {}, type = 'TICKET_CREDIT_DEBIT') => {
+export const debitCredits = async (userId, amount) => {
   try {
     const creditAccountResult = await getOrCreateCreditAccount(userId);
 
     if (!creditAccountResult.success) {
-      return { success: false, error: creditAccountResult.error };
+      return {
+        success: false,
+        error: creditAccountResult.error,
+      };
     }
 
     const wallet = creditAccountResult.data;
@@ -288,7 +306,7 @@ export const debitCredits = async (userId, amount, metadata = {}, type = 'TICKET
     if (currentBalance < amount) {
       return {
         success: false,
-        error: 'Insufficient credits',
+        error: "Insufficient credits",
         balance: currentBalance,
         required: amount,
         insufficient: true,
@@ -298,42 +316,41 @@ export const debitCredits = async (userId, amount, metadata = {}, type = 'TICKET
     const newBalance = currentBalance - amount;
 
     const { data: updated, error: updateError } = await supabase
-      .from('wallets')
+      .from("wallets")
       .update({
         balance: newBalance,
         updated_at: new Date().toISOString(),
       })
-      .eq('user_id', userId)
+      .eq("user_id", userId)
       .select()
       .single();
 
     if (updateError) throw updateError;
-console.log("Transaction ticket ID:", metadata.ticketId);
-    await recordTransaction({
-      userId,
-      organizationId: wallet.organization_id,
-      ticketId: metadata.ticketId,
-      type,
-      amount,
-      currency: 'NGN',
-      status: 'COMPLETED',
-      paymentMethod: 'credits',
-      description: 'Ticket booking paid with credits',
-      metadata: {
-        ...metadata,
-        balanceBefore: currentBalance,
-        balanceAfter: newBalance,
-      },
-    });
 
-    return { success: true, data: updated, balance: newBalance };
+    return {
+      success: true,
+      data: updated,
+      balance: newBalance,
+      previousBalance: currentBalance,
+    };
   } catch (error) {
-    console.error('Debit credits error:', error);
-    return { success: false, error: error.message };
+    console.error("Debit credits error:", error);
+
+    return {
+      success: false,
+      error: error.message,
+    };
   }
 };
 
-export const grantCredits = async (userId, amount, source, description, metadata = {}, type = 'SUBSCRIPTION_CREDIT') => {
+export const grantCredits = async (
+  userId,
+  amount,
+  source,
+  description,
+  metadata = {},
+  type = "SUBSCRIPTION_CREDIT",
+) => {
   try {
     const creditAccountResult = await getOrCreateCreditAccount(userId);
 
@@ -344,35 +361,40 @@ export const grantCredits = async (userId, amount, source, description, metadata
     const wallet = creditAccountResult.data;
     const newBalance = Number(wallet.balance || 0) + Number(amount || 0);
 
-    if ((metadata.paymentId || metadata.txRef) && type === 'CREDIT_PURCHASE') {
+    if ((metadata.paymentId || metadata.txRef) && type === "CREDIT_PURCHASE") {
       const existingQuery = supabase
-        .from('transactions')
-        .select('id')
-        .eq('user_id', userId)
-        .eq('type', type);
+        .from("transactions")
+        .select("id")
+        .eq("user_id", userId)
+        .eq("type", type);
 
       if (metadata.paymentId) {
-        existingQuery.eq('metadata->>paymentId', metadata.paymentId);
+        existingQuery.eq("metadata->>paymentId", metadata.paymentId);
       }
       if (metadata.txRef) {
-        existingQuery.eq('metadata->>txRef', metadata.txRef);
+        existingQuery.eq("metadata->>txRef", metadata.txRef);
       }
 
-      const { data: existingTransaction, error: existingError } = await existingQuery.maybeSingle();
+      const { data: existingTransaction, error: existingError } =
+        await existingQuery.maybeSingle();
       if (existingError) throw existingError;
 
       if (existingTransaction) {
-        return { success: true, data: wallet, balance: Number(wallet.balance || 0) };
+        return {
+          success: true,
+          data: wallet,
+          balance: Number(wallet.balance || 0),
+        };
       }
     }
 
     const { data: updated, error: updateError } = await supabase
-      .from('wallets')
+      .from("wallets")
       .update({
         balance: newBalance,
         updated_at: new Date().toISOString(),
       })
-      .eq('user_id', userId)
+      .eq("user_id", userId)
       .select()
       .single();
 
@@ -383,10 +405,10 @@ export const grantCredits = async (userId, amount, source, description, metadata
       organizationId: wallet.organization_id,
       type,
       amount: Number(amount || 0),
-      currency: 'NGN',
-      status: 'COMPLETED',
+      currency: "NGN",
+      status: "COMPLETED",
       paymentMethod: source,
-      description: description || 'Credits granted via subscription',
+      description: description || "Credits granted via subscription",
       metadata: {
         ...metadata,
         source,
@@ -395,7 +417,7 @@ export const grantCredits = async (userId, amount, source, description, metadata
 
     return { success: true, data: updated, balance: newBalance };
   } catch (error) {
-    console.error('Grant credits error:', error);
+    console.error("Grant credits error:", error);
     return { success: false, error: error.message };
   }
 };
@@ -404,21 +426,21 @@ export const getOrCreateCreditAccount = async (userId) => {
   try {
     // Try to get existing credit account
     let { data: creditAccount, error } = await supabase
-      .from('wallets')
-      .select('*')
-      .eq('user_id', userId)
+      .from("wallets")
+      .select("*")
+      .eq("user_id", userId)
       .single();
 
     // If no account exists, create one
-    if (!creditAccount && error?.code === 'PGRST116') {
+    if (!creditAccount && error?.code === "PGRST116") {
       const { data: newCreditAccount, error: createError } = await supabase
-        .from('wallets')
+        .from("wallets")
         .insert([
           {
-            id: generateId('wal'),
+            id: generateId("wal"),
             user_id: userId,
             balance: 0,
-            currency: 'NGN',
+            currency: "NGN",
             created_at: new Date().toISOString(),
           },
         ])
@@ -431,7 +453,7 @@ export const getOrCreateCreditAccount = async (userId) => {
 
     return { success: true, data: creditAccount };
   } catch (error) {
-    console.error('Get/create credit account error:', error);
+    console.error("Get/create credit account error:", error);
     return { success: false, error: error.message };
   }
 };
@@ -442,16 +464,16 @@ export const getOrCreateCreditAccount = async (userId) => {
 export const getTransactionHistory = async (userId, filters = {}) => {
   try {
     let query = supabase
-      .from('transactions')
-      .select('*')
-      .eq('user_id', userId)
-      .order('created_at', { ascending: false });
+      .from("transactions")
+      .select("*")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false });
 
     if (filters.type) {
-      query = query.eq('type', filters.type);
+      query = query.eq("type", filters.type);
     }
     if (filters.status) {
-      query = query.eq('status', filters.status);
+      query = query.eq("status", filters.status);
     }
     if (filters.limit) {
       query = query.limit(filters.limit);
@@ -463,7 +485,7 @@ export const getTransactionHistory = async (userId, filters = {}) => {
 
     return { success: true, data: data || [] };
   } catch (error) {
-    console.error('Get transaction history error:', error);
+    console.error("Get transaction history error:", error);
     return { success: false, error: error.message };
   }
 };
@@ -471,20 +493,24 @@ export const getTransactionHistory = async (userId, filters = {}) => {
 /**
  * Get organization's revenue summary
  */
-export const getOrganizationRevenue = async (organizationId, startDate, endDate) => {
+export const getOrganizationRevenue = async (
+  organizationId,
+  startDate,
+  endDate,
+) => {
   try {
     let query = supabase
-      .from('transactions')
-      .select('*')
-      .eq('organization_id', organizationId)
-      .eq('type', 'REVENUE_SHARE')
-      .eq('status', 'COMPLETED');
+      .from("transactions")
+      .select("*")
+      .eq("organization_id", organizationId)
+      .eq("type", "REVENUE_SHARE")
+      .eq("status", "COMPLETED");
 
     if (startDate) {
-      query = query.gte('created_at', startDate);
+      query = query.gte("created_at", startDate);
     }
     if (endDate) {
-      query = query.lte('created_at', endDate);
+      query = query.lte("created_at", endDate);
     }
 
     const { data, error } = await query;
@@ -503,7 +529,7 @@ export const getOrganizationRevenue = async (organizationId, startDate, endDate)
       },
     };
   } catch (error) {
-    console.error('Get organization revenue error:', error);
+    console.error("Get organization revenue error:", error);
     return { success: false, error: error.message };
   }
 };
@@ -514,16 +540,16 @@ export const getOrganizationRevenue = async (organizationId, startDate, endDate)
 export const getPlatformRevenue = async (startDate, endDate) => {
   try {
     let query = supabase
-      .from('transactions')
-      .select('*, organizations!inner(name)')
-      .eq('type', 'REVENUE_SHARE')
-      .eq('status', 'COMPLETED');
+      .from("transactions")
+      .select("*, organizations!inner(name)")
+      .eq("type", "REVENUE_SHARE")
+      .eq("status", "COMPLETED");
 
     if (startDate) {
-      query = query.gte('created_at', startDate);
+      query = query.gte("created_at", startDate);
     }
     if (endDate) {
-      query = query.lte('created_at', endDate);
+      query = query.lte("created_at", endDate);
     }
 
     const { data, error } = await query;
@@ -532,7 +558,7 @@ export const getPlatformRevenue = async (startDate, endDate) => {
 
     // Group by organization
     const byOrganization = {};
-    (data || []).forEach(t => {
+    (data || []).forEach((t) => {
       const orgId = t.organization_id;
       if (!byOrganization[orgId]) {
         byOrganization[orgId] = {
@@ -558,7 +584,7 @@ export const getPlatformRevenue = async (startDate, endDate) => {
       },
     };
   } catch (error) {
-    console.error('Get platform revenue error:', error);
+    console.error("Get platform revenue error:", error);
     return { success: false, error: error.message };
   }
 };
@@ -570,18 +596,18 @@ export const processPayout = async (organizationId, amount, bankDetails) => {
   try {
     // This would integrate with Flutterwave for bank transfers
     // For now, just record the payout request
-    
-    const payoutId = generateId('pout');
+
+    const payoutId = generateId("pout");
 
     const { data, error } = await supabase
-      .from('payouts')
+      .from("payouts")
       .insert([
         {
           id: payoutId,
           organization_id: organizationId,
           amount,
-          currency: 'NGN',
-          status: 'PENDING',
+          currency: "NGN",
+          status: "PENDING",
           bank_details: bankDetails,
           created_at: new Date().toISOString(),
         },
@@ -593,7 +619,7 @@ export const processPayout = async (organizationId, amount, bankDetails) => {
 
     return { success: true, data };
   } catch (error) {
-    console.error('Process payout error:', error);
+    console.error("Process payout error:", error);
     return { success: false, error: error.message };
   }
 };
@@ -628,8 +654,8 @@ export const recordServicePayment = async ({
   serviceId,
   serviceName,
   amount,
-  currency = 'NGN',
-  paymentMethod = 'flutterwave',
+  currency = "NGN",
+  paymentMethod = "flutterwave",
   reference,
   customerName,
   customerEmail,
@@ -640,28 +666,29 @@ export const recordServicePayment = async ({
 
     // Avoid duplicate service payment recording
     const { data: existingMaster, error: existingError } = await supabase
-      .from('transactions')
-      .select('*')
-      .eq('reference', reference)
-      .eq('type', 'SERVICE_PAYMENT')
+      .from("transactions")
+      .select("*")
+      .eq("reference", reference)
+      .eq("type", "SERVICE_PAYMENT")
       .maybeSingle();
 
     if (existingError) throw existingError;
 
     if (existingMaster) {
       const { data: existingOrgShare, error: existingOrgError } = await supabase
-        .from('transactions')
-        .select('*')
-        .eq('reference', `${reference}-ORG-SHARE`)
+        .from("transactions")
+        .select("*")
+        .eq("reference", `${reference}-ORG-SHARE`)
         .maybeSingle();
 
       if (existingOrgError) throw existingOrgError;
 
-      const { data: existingQatalystShare, error: existingQatalystError } = await supabase
-        .from('transactions')
-        .select('*')
-        .eq('reference', `${reference}-QATALYST-SHARE`)
-        .maybeSingle();
+      const { data: existingQatalystShare, error: existingQatalystError } =
+        await supabase
+          .from("transactions")
+          .select("*")
+          .eq("reference", `${reference}-QATALYST-SHARE`)
+          .maybeSingle();
 
       if (existingQatalystError) throw existingQatalystError;
 
@@ -681,18 +708,18 @@ export const recordServicePayment = async ({
     }
 
     // Create master transaction for the full payment
-    const masterTxnId = generateId('txn');
+    const masterTxnId = generateId("txn");
     const { data: masterTxn, error: masterError } = await supabase
-      .from('transactions')
+      .from("transactions")
       .insert([
         {
           id: masterTxnId,
           user_id: userId,
           organization_id: organizationId,
-          type: 'SERVICE_PAYMENT',
+          type: "SERVICE_PAYMENT",
           amount: amount,
           currency,
-          status: 'COMPLETED',
+          status: "COMPLETED",
           payment_method: paymentMethod,
           reference,
           description: `Service payment for: ${serviceName}`,
@@ -716,17 +743,17 @@ export const recordServicePayment = async ({
     if (masterError) throw masterError;
 
     // Create revenue share transaction for organization
-    const orgRevenueTxnId = generateId('txn');
+    const orgRevenueTxnId = generateId("txn");
     const { data: orgTxn, error: orgError } = await supabase
-      .from('transactions')
+      .from("transactions")
       .insert([
         {
           id: orgRevenueTxnId,
           organization_id: organizationId,
-          type: 'REVENUE_SHARE',
+          type: "REVENUE_SHARE",
           amount: split.organizationAmount,
           currency,
-          status: 'COMPLETED',
+          status: "COMPLETED",
           payment_method: paymentMethod,
           reference: `${reference}-ORG-SHARE`,
           description: `60% Revenue share from service: ${serviceName}`,
@@ -746,16 +773,16 @@ export const recordServicePayment = async ({
     if (orgError) throw orgError;
 
     // Create revenue share transaction for Qatalyst (using system user/org id)
-    const qatalystTxnId = generateId('txn');
+    const qatalystTxnId = generateId("txn");
     const { data: qatalystTxn, error: qatalystError } = await supabase
-      .from('transactions')
+      .from("transactions")
       .insert([
         {
           id: qatalystTxnId,
-          type: 'REVENUE_SHARE',
+          type: "REVENUE_SHARE",
           amount: split.qatalystAmount,
           currency,
-          status: 'COMPLETED',
+          status: "COMPLETED",
           payment_method: paymentMethod,
           reference: `${reference}-QATALYST-SHARE`,
           description: `40% Revenue share (Qatalyst platform) from service: ${serviceName}`,
@@ -764,7 +791,7 @@ export const recordServicePayment = async ({
             serviceName,
             parentTransactionId: masterTxnId,
             sharePercentage: 40,
-            recipientType: 'PLATFORM',
+            recipientType: "PLATFORM",
           },
           created_at: new Date().toISOString(),
           completed_at: new Date().toISOString(),
@@ -789,7 +816,7 @@ export const recordServicePayment = async ({
       },
     };
   } catch (error) {
-    console.error('Record service payment error:', error);
+    console.error("Record service payment error:", error);
     return { success: false, error: error.message };
   }
 };
@@ -797,26 +824,29 @@ export const recordServicePayment = async ({
 /**
  * Get service payment history for organization
  */
-export const getServicePaymentHistory = async (organizationId, filters = {}) => {
+export const getServicePaymentHistory = async (
+  organizationId,
+  filters = {},
+) => {
   try {
     let query = supabase
-      .from('transactions')
-      .select('*')
-      .eq('organization_id', organizationId)
-      .eq('type', 'SERVICE_PAYMENT')
-      .order('created_at', { ascending: false });
+      .from("transactions")
+      .select("*")
+      .eq("organization_id", organizationId)
+      .eq("type", "SERVICE_PAYMENT")
+      .order("created_at", { ascending: false });
 
     if (filters.status) {
-      query = query.eq('status', filters.status);
+      query = query.eq("status", filters.status);
     }
     if (filters.limit) {
       query = query.limit(filters.limit);
     }
     if (filters.startDate) {
-      query = query.gte('created_at', filters.startDate);
+      query = query.gte("created_at", filters.startDate);
     }
     if (filters.endDate) {
-      query = query.lte('created_at', filters.endDate);
+      query = query.lte("created_at", filters.endDate);
     }
 
     const { data, error } = await query;
@@ -834,19 +864,19 @@ export const getServicePaymentHistory = async (organizationId, filters = {}) => 
       },
     };
   } catch (error) {
-    console.error('Get service payment history error:', error);
+    console.error("Get service payment history error:", error);
     return { success: false, error: error.message };
   }
 };
 
- //Get QueuePass catalogue (customer-facing products)
+//Get QueuePass catalogue (customer-facing products)
 export const getQueuePassCatalogue = async (organizationId = null) => {
   try {
     let query = supabase
-      .from('queue_passes')
-      .select('*')
-      .eq('is_active', true)
-      .order('display_order', { ascending: true });
+      .from("queue_passes")
+      .select("*")
+      .eq("is_active", true)
+      .order("display_order", { ascending: true });
 
     // If org provided, include org-specific passes + global defaults
     if (organizationId) {
@@ -855,19 +885,20 @@ export const getQueuePassCatalogue = async (organizationId = null) => {
 
       // Filter to include org-specific (organization_id matches) or global (organization_id is null)
       const passes = (data || []).filter(
-        p => p.organization_id === organizationId || p.organization_id === null
+        (p) =>
+          p.organization_id === organizationId || p.organization_id === null,
       );
 
       return { success: true, data: passes };
     } else {
       // Return only global passes (organization_id is null)
-      query = query.is('organization_id', null);
+      query = query.is("organization_id", null);
       const { data, error } = await query;
       if (error) throw error;
       return { success: true, data: data || [] };
     }
   } catch (error) {
-    console.error('Get queue pass catalogue error:', error);
+    console.error("Get queue pass catalogue error:", error);
     return { success: false, error: error.message };
   }
 };
@@ -876,21 +907,26 @@ export const getQueuePassCatalogue = async (organizationId = null) => {
  * Get service credit cost based on organization configuration
  * Falls back to hardcoded defaults if no config exists
  */
-export const getServiceCreditCost = async (organizationId, serviceType = 'standard') => {
+export const getServiceCreditCost = async (
+  organizationId,
+  serviceType = "standard",
+) => {
   try {
     // Normalize service type
-    const normalizedType = String(serviceType || 'standard').trim().toLowerCase();
+    const normalizedType = String(serviceType || "standard")
+      .trim()
+      .toLowerCase();
 
     // Try to get org-specific config
     const { data, error } = await supabase
-      .from('service_credit_config')
-      .select('credit_cost')
-      .eq('organization_id', organizationId)
-      .eq('service_type', normalizedType)
-      .eq('is_active', true)
+      .from("service_credit_config")
+      .select("credit_cost")
+      .eq("organization_id", organizationId)
+      .eq("service_type", normalizedType)
+      .eq("is_active", true)
       .maybeSingle();
 
-    if (error && error.code !== 'PGRST116') {
+    if (error && error.code !== "PGRST116") {
       throw error;
     }
 
@@ -915,7 +951,7 @@ export const getServiceCreditCost = async (organizationId, serviceType = 'standa
       data: { creditCost, isDefault: true },
     };
   } catch (error) {
-    console.error('Get service credit cost error:', error);
+    console.error("Get service credit cost error:", error);
     return { success: false, error: error.message };
   }
 };
@@ -934,15 +970,15 @@ export const processQueuePassPurchase = async ({
   try {
     // 1. Get QueuePass
     const { data: pass, error: passError } = await supabase
-      .from('queue_passes')
-      .select('*')
-      .eq('id', passId)
+      .from("queue_passes")
+      .select("*")
+      .eq("id", passId)
       .single();
 
     if (passError || !pass) {
       return {
         success: false,
-        error: 'Queue pass not found',
+        error: "Queue pass not found",
       };
     }
 
@@ -950,15 +986,15 @@ export const processQueuePassPurchase = async ({
     if (Number(amountPaid) < Number(pass.price)) {
       return {
         success: false,
-        error: 'Amount paid is less than QueuePass price',
+        error: "Amount paid is less than QueuePass price",
       };
     }
 
     // 3. Create purchase record
-    const purchaseId = generateId('qpp');
+    const purchaseId = generateId("qpp");
 
     const { data: purchase, error: purchaseError } = await supabase
-      .from('queue_pass_purchases')
+      .from("queue_pass_purchases")
       .insert([
         {
           id: purchaseId,
@@ -970,7 +1006,7 @@ export const processQueuePassPurchase = async ({
           credits_granted: pass.credits_granted,
           bonus_credits: pass.bonus_credits,
           total_credits: pass.credits_granted + pass.bonus_credits,
-          status: 'completed',
+          status: "completed",
           completed_at: new Date().toISOString(),
         },
       ])
@@ -985,7 +1021,7 @@ export const processQueuePassPurchase = async ({
     const creditResult = await grantCredits(
       userId,
       totalCredits,
-      'queue_pass_purchase',
+      "queue_pass_purchase",
       `Purchased ${pass.name}`,
       {
         passId,
@@ -995,28 +1031,28 @@ export const processQueuePassPurchase = async ({
         bonusCredits: pass.bonus_credits,
         flutterWaveReference,
       },
-      'QUEUE_PASS_CREDIT'
+      "QUEUE_PASS_CREDIT",
     );
 
     if (!creditResult.success) {
-      await supabase.from('queue_pass_purchases').delete().eq('id', purchaseId);
-      return { success: false, error: 'Failed to grant credits' };
+      await supabase.from("queue_pass_purchases").delete().eq("id", purchaseId);
+      return { success: false, error: "Failed to grant credits" };
     }
 
     // 5. Record revenue split transaction (70% org, 30% platform)
     const split = calculateRevenueSplit(amountPaid);
 
-    const orgTxnId = generateId('txn');
-    await supabase.from('transactions').insert([
+    const orgTxnId = generateId("txn");
+    await supabase.from("transactions").insert([
       {
         id: orgTxnId,
         user_id: userId,
         organization_id: organizationId || pass.organization_id,
-        type: 'QUEUE_PASS_REVENUE_SHARE',
+        type: "QUEUE_PASS_REVENUE_SHARE",
         amount: split.organizationAmount,
-        currency: 'NGN',
-        status: 'COMPLETED',
-        payment_method: 'flutterwave',
+        currency: "NGN",
+        status: "COMPLETED",
+        payment_method: "flutterwave",
         reference: `${flutterWaveReference}-ORG-SHARE`,
         description: `70% revenue share for ${pass.name}`,
         metadata: {
@@ -1029,23 +1065,23 @@ export const processQueuePassPurchase = async ({
       },
     ]);
 
-    const platformTxnId = generateId('txn');
-    await supabase.from('transactions').insert([
+    const platformTxnId = generateId("txn");
+    await supabase.from("transactions").insert([
       {
         id: platformTxnId,
         user_id: userId,
-        type: 'QUEUE_PASS_REVENUE_SHARE',
+        type: "QUEUE_PASS_REVENUE_SHARE",
         amount: split.qatalystAmount,
-        currency: 'NGN',
-        status: 'COMPLETED',
-        payment_method: 'flutterwave',
+        currency: "NGN",
+        status: "COMPLETED",
+        payment_method: "flutterwave",
         reference: `${flutterWaveReference}-PLATFORM-SHARE`,
         description: `30% platform revenue share for ${pass.name}`,
         metadata: {
           purchaseId,
           passId,
           sharePercentage: 30,
-          recipientType: 'PLATFORM',
+          recipientType: "PLATFORM",
         },
         created_at: new Date().toISOString(),
         completed_at: new Date().toISOString(),
@@ -1061,7 +1097,7 @@ export const processQueuePassPurchase = async ({
       },
     };
   } catch (error) {
-    console.error('Process queue pass purchase error:', error);
+    console.error("Process queue pass purchase error:", error);
     return { success: false, error: error.message };
   }
 };
@@ -1072,8 +1108,9 @@ export const processQueuePassPurchase = async ({
 export const getQueuePassPurchaseHistory = async (userId, filters = {}) => {
   try {
     let query = supabase
-      .from('queue_pass_purchases')
-      .select(`
+      .from("queue_pass_purchases")
+      .select(
+        `
         *,
         queue_passes (
           id,
@@ -1082,12 +1119,13 @@ export const getQueuePassPurchaseHistory = async (userId, filters = {}) => {
           price,
           currency
         )
-      `)
-      .eq('user_id', userId)
-      .order('purchased_at', { ascending: false });
+      `,
+      )
+      .eq("user_id", userId)
+      .order("purchased_at", { ascending: false });
 
     if (filters.status) {
-      query = query.eq('status', filters.status);
+      query = query.eq("status", filters.status);
     }
     if (filters.limit) {
       query = query.limit(filters.limit);
@@ -1105,7 +1143,7 @@ export const getQueuePassPurchaseHistory = async (userId, filters = {}) => {
       },
     };
   } catch (error) {
-    console.error('Get queue pass purchase history error:', error);
+    console.error("Get queue pass purchase history error:", error);
     return { success: false, error: error.message };
   }
 };

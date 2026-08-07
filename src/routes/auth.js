@@ -28,6 +28,7 @@ const isPasswordValid = await comparePassword(password, user.password_hash);
   const token = generateToken({
     id: user.id,
     email: user.email,
+    name: user.name,
     role: user.role,
     organizationId: user.organization_id,
   });
