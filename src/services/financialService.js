@@ -52,7 +52,6 @@ export const recordTransaction = async ({
 
     return { success: true, data };
   } catch (error) {
-    console.error("Record transaction error:", error);
     return { success: false, error: error.message };
   }
 };
@@ -181,7 +180,6 @@ export const recordPriorityRevenueSplit = async ({
       },
     };
   } catch (error) {
-    console.error("Record priority revenue split error:", error);
     return { success: false, error: error.message };
   }
 };
@@ -619,7 +617,6 @@ export const processPayout = async (organizationId, amount, bankDetails) => {
 
     return { success: true, data };
   } catch (error) {
-    console.error("Process payout error:", error);
     return { success: false, error: error.message };
   }
 };

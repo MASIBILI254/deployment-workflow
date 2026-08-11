@@ -1,9 +1,9 @@
 import express from 'express';
 import { authenticateToken, authorize } from '../middleware/auth.js';
 import { generateId } from '../utils/auth.js';
-import { rebalanceQueue } from '../services/engineService.js';
+import { rebalanceQueue,getNextTicketFromEngine } from '../services/engineService.js';
 import { checkQueueRestrictions, checkRateLimit, checkGlobalRateLimit } from '../middleware/rateLimiter.js';
-import { getTickets, updateTicket, getTicketsByUserId } from '../utils/database.js';
+import { getTickets, updateTicket, getTicketsByUserId,deleteTicket,callNextTicket } from '../utils/database.js';
 import { bookTicket } from '../services/ticketService.js';
 import { supabase } from '../config/supabase.js';
 
@@ -115,6 +115,11 @@ router.put('/:id', authenticateToken, async (req, res) => {
 
   if (status === 'completed' || status === 'cancelled') {
     try {
+      //delete the ticket from the database after completion or cancellation
+      const { data: deletedTicket, error: deleteError } = await deleteTicket(id);
+      if(deleteError) {
+        console.error('Failed to delete ticket:', deleteError);
+      }
       const rebalanceResult = await rebalanceQueue({ queueId: ticket.branch_id });
       if (!rebalanceResult.success) {
         console.error('Queue rebalance failed:', rebalanceResult);
@@ -266,6 +271,67 @@ router.post('/upgrade-priority', authenticateToken, async (req, res) => {
       details: error.message
     });
   }
+});
+// Call next ticket
+router.post('/call-next', authenticateToken, async (req, res) => {
+    const { branchId, counter } = req.body;
+
+    try {
+        if (!branchId) {
+            return res.status(400).json({
+                error: 'branchId is required'
+            });
+        }
+
+        // 1. Ask the Go queue engine for the next ticket
+        const {
+            nextTicket,
+            error: nextTicketError
+        } = await getNextTicketFromEngine(branchId, counter);
+
+        if (nextTicketError) {
+            return res.status(500).json({
+                error: 'Failed to get next ticket from queue engine',
+                details: nextTicketError.message
+            });
+        }
+
+        // 2. Queue is empty
+        if (!nextTicket) {
+            return res.status(404).json({
+                error: 'No tickets waiting in this queue'
+            });
+        }
+
+        // 3. Mark the selected ticket as serving
+        const { data: updatedTicket, error: updateError } =
+            await updateTicket(nextTicket.id, {
+                status: 'serving',
+                counter,
+                served_at: new Date().toISOString()
+            });
+
+        if (updateError) {
+            return res.status(500).json({
+                error: 'Failed to update ticket status',
+                details: updateError.message
+            });
+        }
+
+        // 4. Return the ticket to the staff frontend
+        return res.json({
+            success: true,
+            ticket: updatedTicket
+        });
+
+    } catch (error) {
+        console.error('Call next ticket error:', error);
+
+        return res.status(500).json({
+            error: 'Internal server error',
+            details: error.message
+        });
+    }
 });
 function generateTicketNumber() {
   const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');

@@ -399,6 +399,17 @@ export const deleteTicket = async (id) => {
   const { data, error } = await supabase.from("tickets").delete().eq("id", id);
   return { data, error };
 };
+//call next ticket for a specific branch
+export const callNextTicket = async (branchId) => {
+  const { data, error } = await supabase
+    .from("tickets")
+    .select("*")
+    .eq("branch_id", branchId)
+    .in("status", ["waiting"])
+    .order("created_at", { ascending: true })
+    .limit(1);
+  return { data, error };
+};
 // Queue
 export const getQueueStatus = async (branchId) => {
   const { data, error } = await supabase

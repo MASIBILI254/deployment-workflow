@@ -140,7 +140,6 @@ export const verifyPayment = async (transactionId) => {
     try {
       data = JSON.parse(text);
     } catch (err) {
-      console.error('Non-JSON response from Flutterwave:', text);
       throw new Error('Invalid response from Flutterwave API');
     }
 
@@ -163,7 +162,6 @@ export const verifyPayment = async (transactionId) => {
       throw new Error(data.message || 'Payment verification failed');
     }
   } catch (error) {
-    console.error('Flutterwave payment verification error:', error);
     return {
       success: false,
       error: error.message || 'Failed to verify payment',

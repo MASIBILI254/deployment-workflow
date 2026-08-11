@@ -2,7 +2,11 @@ import { supabase } from "../config/supabase.js";
 import { getBranchById, createTicket } from "../utils/database.js";
 import { generateId } from "../utils/auth.js";
 import { joinQueueWithEngine } from "./engineService.js";
-import { getServiceCreditCost, debitCredits,recordTransaction } from "./financialService.js";
+import {
+  getServiceCreditCost,
+  debitCredits,
+  recordTransaction,
+} from "./financialService.js";
 
 export const bookTicket = async ({
   userId,
@@ -20,12 +24,6 @@ export const bookTicket = async ({
         error: "serviceId and branchId are required",
       };
     }
-    console.log({
-      userId,
-     customerName,
-      serviceId,
-      branchId,
-    });
 
     // Validate service
     const { data: serviceConfig, error: serviceConfigError } = await supabase
@@ -125,8 +123,6 @@ export const bookTicket = async ({
     });
 
     if (createError) {
-      console.error("Error creating ticket:", createError);
-
       return {
         success: false,
         status: 500,
@@ -231,8 +227,6 @@ export const bookTicket = async ({
       },
     };
   } catch (error) {
-    console.error("Book ticket error:", error);
-
     return {
       success: false,
       status: 500,

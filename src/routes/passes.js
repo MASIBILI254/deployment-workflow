@@ -117,7 +117,6 @@ router.post("/purchase-preview", authenticateToken, async (req, res) => {
       revenueSplit,
     });
   } catch (error) {
-    console.error("Purchase preview error:", error);
     return res.status(500).json({ error: "Failed to generate preview" });
   }
 });
