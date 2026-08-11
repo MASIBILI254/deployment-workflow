@@ -386,13 +386,48 @@ export const createTicket = async (ticketData) => {
 };
 
 export const updateTicket = async (id, updates) => {
-  const { data, error } = await supabase
-    .from("tickets")
-    .update(updates)
-    .eq("id", id)
-    .select()
-    .single();
-  return { data, error };
+    try {
+        const { data, error } = await supabase
+            .from('tickets')
+            .update(updates)
+            .eq('id', id)
+            .select();
+
+        if (error) {
+            console.error('Update ticket error:', error);
+
+            return {
+                data: null,
+                error
+            };
+        }
+
+        if (!data || data.length === 0) {
+            const notFoundError = new Error(
+                `Ticket ${id} was not found or could not be updated`
+            );
+
+            console.error(notFoundError.message);
+
+            return {
+                data: null,
+                error: notFoundError
+            };
+        }
+
+        return {
+            data: data[0],
+            error: null
+        };
+
+    } catch (error) {
+        console.error('Update ticket exception:', error);
+
+        return {
+            data: null,
+            error
+        };
+    }
 };
 // delete ticket
 export const deleteTicket = async (id) => {

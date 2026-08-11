@@ -296,42 +296,85 @@ export const joinQueueWithEngine = async ({
  * Get next ticket from Queue Engine
  */
 export const getNextTicketFromEngine = async ({ queueId }) => {
-  try {
-    const requestPayload = {
-      action: 'NEXT_TICKET',
-      data: {
-        queue_id: queueId,
-      },
-    };
+    try {
+        // 1. Get waiting tickets for this branch
+        const { data: tickets, error: ticketsError } = await supabase
+            .from('tickets')
+            .select('*')
+            .eq('branch_id', queueId)
+            .eq('status', 'waiting')
+            .order('position', { ascending: true });
 
-    const response = await fetch(`${ENGINE_CONFIG.baseUrl}/engine/process`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(requestPayload),
-    });
+        if (ticketsError) {
+            console.error(
+                'Failed to fetch waiting tickets:',
+                ticketsError
+            );
 
-    const result = await response.json();
+            return {
+                success: false,
+                reason: ticketsError.message
+            };
+        }
 
-    if (result.status === 'success') {
-      return {
-        success: true,
-        data: result.data,
-      };
+        // 2. No waiting tickets
+        if (!tickets || tickets.length === 0) {
+            return {
+                success: false,
+                reason: 'NO_TICKETS'
+            };
+        }
+
+        // 3. Create queue snapshot for Go engine
+        const queueSnapshot = tickets.map(ticket => ({
+           ticket_id: ticket.id,
+            priority: ticket.priority,
+            position: ticket.position,
+            customer_name: ticket.customer_name,
+            ticket_number: ticket.ticket_number,
+            branch_id: ticket.branch_id,
+            status: ticket.status
+        }));
+
+        // 4. Send snapshot to Go engine
+        const requestPayload = {
+            action: 'NEXT_TICKET',
+            data: {
+                queue_snapshot: queueSnapshot
+            }
+        };
+
+        const response = await fetch(
+            `${ENGINE_CONFIG.baseUrl}/engine/process`,
+            {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(requestPayload),
+            }
+        );
+
+        const result = await response.json();
+
+        if (result.status === 'success') {
+            return {
+                success: true,
+                data: result.data
+            };
+        }
+
+        return {
+            success: false,
+            reason: result.reason
+        };
+
+    } catch (error) {
+        console.error('Get next ticket engine error:', error);
+
+        // Fallback
+        return getLocalNextTicket(queueId);
     }
-
-    return {
-      success: false,
-      reason: result.reason,
-    };
-
-  } catch (error) {
-    console.error('Get next ticket engine error:', error);
-    
-    // Fallback: get next ticket locally
-    return getLocalNextTicket(queueId);
-  }
 };
 
 /**

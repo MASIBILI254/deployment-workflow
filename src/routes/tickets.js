@@ -283,42 +283,55 @@ router.post('/call-next', authenticateToken, async (req, res) => {
             });
         }
 
-        // 1. Ask the Go queue engine for the next ticket
-        const {
-            nextTicket,
-            error: nextTicketError
-        } = await getNextTicketFromEngine(branchId, counter);
+        const result = await getNextTicketFromEngine({
+            queueId: branchId
+        });
 
-        if (nextTicketError) {
+        if (!result.success) {
+            if (result.reason === 'NO_TICKETS') {
+                return res.status(404).json({
+                    success: false,
+                    error: 'NO_TICKETS',
+                    message: 'No tickets waiting in this queue'
+                });
+            }
+
             return res.status(500).json({
+                success: false,
                 error: 'Failed to get next ticket from queue engine',
-                details: nextTicketError.message
+                reason: result.reason
             });
         }
 
-        // 2. Queue is empty
-        if (!nextTicket) {
-            return res.status(404).json({
-                error: 'No tickets waiting in this queue'
+        const nextTicket = result.data;
+
+        if (!nextTicket?.ticket_id) {
+            return res.status(500).json({
+                success: false,
+                error: 'Queue engine returned an invalid ticket'
             });
         }
 
-        // 3. Mark the selected ticket as serving
+        // Mark ticket as serving
         const { data: updatedTicket, error: updateError } =
-            await updateTicket(nextTicket.id, {
+            await updateTicket(nextTicket.ticket_id, {
                 status: 'serving',
                 counter,
                 served_at: new Date().toISOString()
             });
 
         if (updateError) {
+            console.error(
+                'Failed to update ticket:',
+                updateError
+            );
+
             return res.status(500).json({
                 error: 'Failed to update ticket status',
                 details: updateError.message
             });
         }
 
-        // 4. Return the ticket to the staff frontend
         return res.json({
             success: true,
             ticket: updatedTicket
