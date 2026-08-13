@@ -1,6 +1,7 @@
 import express from 'express';
 import { authenticateToken, authorize } from '../middleware/auth.js';
 import { generateId } from '../utils/auth.js';
+import{notifyNextThreeCustomers} from '../services/queueNotificationService.js';
 import { rebalanceQueue,getNextTicketFromEngine } from '../services/engineService.js';
 import { checkQueueRestrictions, checkRateLimit, checkGlobalRateLimit } from '../middleware/rateLimiter.js';
 import { getTickets, updateTicket, getTicketsByUserId,deleteTicket,callNextTicket } from '../utils/database.js';
@@ -124,6 +125,15 @@ router.put('/:id', authenticateToken, async (req, res) => {
       if (!rebalanceResult.success) {
         console.error('Queue rebalance failed:', rebalanceResult);
       }
+      // Notify next three customers in the queue
+       const notificationResult = await notifyNextThreeCustomers(ticket.branch_id);
+          if (!notificationResult.success) {
+            console.error('Queue notification failed:', notificationResult);
+          }
+        console.log(
+            'Queue notifications:',
+            notificationResult
+        );
     } catch (rebalanceError) {
       console.error('Queue rebalance exception:', rebalanceError);
     }

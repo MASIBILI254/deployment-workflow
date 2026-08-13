@@ -1,6 +1,7 @@
 import express from 'express';
 import { authenticateToken } from '../middleware/auth.js';
 import { getNotifications, createNotification, updateNotification } from '../utils/database.js';
+import { notifyNextThreeCustomers } from '../services/queueNotificationService.js';
 
 const router = express.Router();
 
@@ -55,6 +56,19 @@ router.post('/', authenticateToken, async (req, res) => {
   }
 
   res.status(201).json(notification);
+});
+// Notify next three customers in the queue for a specific branch
+router.post('/notify-next-three/:branchId', authenticateToken, async (req, res) => {
+  const { branchId } = req.params;
+
+  const notificationResult = await notifyNextThreeCustomers(branchId);
+
+  if (!notificationResult.success) {
+    console.error('Queue notification failed:', notificationResult);
+    return res.status(500).json({ error: 'Failed to notify customers' });
+  }
+
+  res.json(notificationResult);
 });
 
 export default router;
