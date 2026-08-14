@@ -1,5 +1,27 @@
+import Sentry from '../config/sentry.js';
+
 export const errorHandler = (err, req, res, next) => {
   console.error('Error:', err);
+
+  if (process.env.SENTRY_DSN) {
+    Sentry.captureException(err, {
+      tags: {
+        route: req.route ? req.route.path : req.originalUrl,
+        method: req.method,
+      },
+      user: req.user
+        ? {
+            id: req.user.id,
+            email: req.user.email,
+          }
+        : undefined,
+      extra: {
+        body: req.body,
+        query: req.query,
+        params: req.params,
+      },
+    });
+  }
 
   const status = err.status || 500;
   const message = err.message || 'Internal Server Error';

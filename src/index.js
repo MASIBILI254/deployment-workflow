@@ -2,6 +2,7 @@ import express from 'express';
 import dotenv from 'dotenv';
 import cors from 'cors';
 import 'express-async-errors';
+import helmet from 'helmet';
 
 dotenv.config();
  //Import routes
@@ -24,9 +25,11 @@ import creditsRoutes from './routes/credits.js';
 import passesRoutes from './routes/passes.js';
 import transactionRoutes from './routes/transactions.js';
 import { handleFlutterwaveWebhook } from './services/webhookHandler.js';
+import Sentry from './config/sentry.js';
 
 // Import middleware
 import errorHandler from './middleware/errorHandler.js';
+import {securityMiddleware} from './middleware/securitymiddleware.js';
 
 const app = express();
 const PORT = process.env.PORT;
@@ -34,12 +37,22 @@ const PORT = process.env.PORT;
 // Middleware
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+
+// Sentry request handler - captures request data and context
+if (process.env.SENTRY_DSN) {
+  app.use(Sentry.Handlers.requestHandler());
+}
+
+// Rate limiting
+app.use(securityMiddleware);
 // CORS configuration 
 app.use(cors({
   origin: '*',
   methods: ['GET', 'POST', 'PUT', 'DELETE'],
   allowedHeaders: ['Content-Type', 'Authorization']
 }));
+
+
 
 
 // API Routes
@@ -66,9 +79,43 @@ app.use('/api/transactions', transactionRoutes);
 // Webhook endpoint (no auth - verified by signature)
 app.post('/api/webhooks/flutterwave', express.raw({ type: '*/*' }), handleFlutterwaveWebhook);
 
+app.get('/api/health', (req, res) => {
+  res.status(200).json({
+    status: 'ok',
+    environment: process.env.NODE_ENV || 'development',
+    sentryEnabled: !!process.env.SENTRY_DSN,
+    timestamp: new Date().toISOString(),
+      uptime: process.uptime(),
+  });
+});
+
 app.get('/', (req, res) => {
   res.send('Welcome to Qatalyst API Backend!');
 });
+
+// Test endpoint to verify Sentry is capturing errors
+app.get('/debug/sentry-test', (req, res) => {
+  const sentryEnabled = !!process.env.SENTRY_DSN;
+
+  if (sentryEnabled && Sentry && typeof Sentry.captureException === 'function') {
+    try {
+      throw new Error('Sentry test error - verify this appears in your Sentry dashboard');
+    } catch (err) {
+      Sentry.captureException(err);
+    }
+  }
+
+  if (sentryEnabled && Sentry && typeof Sentry.captureMessage === 'function') {
+    Sentry.captureMessage('Sentry test message from /debug/sentry-test', 'info');
+  }
+
+  res.status(200).json({ ok: true, sentryEnabled, message: 'Test event sent to Sentry if enabled' });
+});
+
+// Sentry error handler - processes errors and prepares them for Sentry
+if (process.env.SENTRY_DSN) {
+  app.use(Sentry.Handlers.errorHandler());
+}
 
 app.use(errorHandler);
  

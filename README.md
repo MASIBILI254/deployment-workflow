@@ -28,6 +28,19 @@ Fill in your Supabase credentials:
 - `SUPABASE_KEY` - Your public Supabase API key
 - `SUPABASE_SERVICE_KEY` - Your service role key
 - `JWT_SECRET` - Your JWT secret key
+- `SENTRY_DSN` - Your Sentry project DSN for production error monitoring
+
+### 3.1 Sentry Setup
+
+1. Create a project in Sentry.
+2. Copy the DSN from the project settings.
+3. Add it to your `.env` file:
+
+```bash
+SENTRY_DSN=https://<key>@<org>.ingest.sentry.io/<project-id>
+```
+
+The app will automatically initialize Sentry and report captured exceptions from the Express error middleware.
 
 ### 4. Database Setup
 

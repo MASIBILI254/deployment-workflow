@@ -3,6 +3,7 @@ import { authenticateToken, authorize } from '../middleware/auth.js';
 import { generateId } from '../utils/auth.js';
 import { getBranches, getBranchById, createBranch, updateBranch,deleteBranch } from '../utils/database.js';
 
+
 const router = express.Router();
 
 // Get branches for organization
