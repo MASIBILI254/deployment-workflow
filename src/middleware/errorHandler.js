@@ -6,19 +6,22 @@ export const errorHandler = (err, req, res, next) => {
   if (process.env.SENTRY_DSN) {
     Sentry.captureException(err, {
       tags: {
-        route: req.route ? req.route.path : req.originalUrl,
+        route: req.route?.path || req.originalUrl,
         method: req.method,
       },
+
       user: req.user
         ? {
             id: req.user.id,
             email: req.user.email,
           }
         : undefined,
+
       extra: {
-        body: req.body,
         query: req.query,
         params: req.params,
+        // Avoid sending req.body automatically because it may contain
+        // passwords, tokens, payment information, etc.
       },
     });
   }
@@ -30,7 +33,9 @@ export const errorHandler = (err, req, res, next) => {
     error: {
       message,
       status,
-      ...(process.env.NODE_ENV === 'development' && { stack: err.stack }),
+      ...(process.env.NODE_ENV === 'development' && {
+        stack: err.stack,
+      }),
     },
   });
 };

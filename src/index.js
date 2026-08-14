@@ -38,10 +38,6 @@ const PORT = process.env.PORT;
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// Sentry request handler - captures request data and context
-if (process.env.SENTRY_DSN) {
-  app.use(Sentry.Handlers.requestHandler());
-}
 
 // Rate limiting
 app.use(securityMiddleware);
@@ -112,10 +108,7 @@ app.get('/debug/sentry-test', (req, res) => {
   res.status(200).json({ ok: true, sentryEnabled, message: 'Test event sent to Sentry if enabled' });
 });
 
-// Sentry error handler - processes errors and prepares them for Sentry
-if (process.env.SENTRY_DSN) {
-  app.use(Sentry.Handlers.errorHandler());
-}
+
 
 app.use(errorHandler);
  
