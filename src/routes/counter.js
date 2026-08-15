@@ -7,7 +7,7 @@ const router = express.Router();
 //create counter
 router.post('/add-counter', authenticateToken, authorize('org_admin'), async (req, res) => {
   const { name,code,serviceId,branchId,organizationId } = req.body;
-    if (!name && !branchId) {
+    if (!name || !branchId) {
       return res.status(400).json({ error: 'Counter name  and branch ID are required' });
     }
     //check if name already exists

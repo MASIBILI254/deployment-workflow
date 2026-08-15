@@ -19,9 +19,7 @@ export const errorHandler = (err, req, res, next) => {
 
       extra: {
         query: req.query,
-        params: req.params,
-        // Avoid sending req.body automatically because it may contain
-        // passwords, tokens, payment information, etc.
+        params: req.params,sq
       },
     });
   }

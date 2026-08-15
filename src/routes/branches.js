@@ -30,9 +30,19 @@ router.get('/organization-branches', authenticateToken, async (req, res) => {
 router.get('/get-branch/:id', authenticateToken, async (req, res) => {
   const { data: branch, error } = await getBranchById(req.params.id);
 
-  if (error || !branch) {
-    return res.status(404).json({ error: 'Branch not found' });
-  }
+ if (error) {
+  console.error('Error fetching branch:', error);
+
+  return res.status(500).json({
+    error: 'Failed to fetch branch'
+  });
+}
+
+if (!branch) {
+  return res.status(404).json({
+    error: 'Branch not found'
+  });
+}
 
   if (req.user.organizationId !== branch.organization_id && req.user.role !== 'super_admin') {
     return res.status(403).json({ error: 'Unauthorized' });
@@ -79,11 +89,21 @@ router.put('/update-branch/:id', authenticateToken, authorize('super_admin', 'or
   const { id } = req.params;
   const { name, location, status } = req.body;
 
-  const { data: existingBranch } = await getBranchById(id);
+ const { data: existingBranch, error: fetchError } = await getBranchById(id);
 
-  if (!existingBranch) {
-    return res.status(404).json({ error: 'Branch not found' });
-  }
+if (fetchError) {
+  console.error('Error fetching branch:', fetchError);
+
+  return res.status(500).json({
+    error: 'Failed to fetch branch'
+  });
+}
+
+if (!existingBranch) {
+  return res.status(404).json({
+    error: 'Branch not found'
+  });
+}
 
   if (req.user.organizationId !== existingBranch.organization_id && req.user.role !== 'super_admin') {
     return res.status(403).json({ error: 'Unauthorized' });
