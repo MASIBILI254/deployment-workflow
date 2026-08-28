@@ -34,19 +34,21 @@ import {securityMiddleware} from './middleware/securitymiddleware.js';
 const app = express();
 const PORT = process.env.PORT;
 
-// Middleware
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
 
-
-// Rate limiting
-app.use(securityMiddleware);
 // CORS configuration 
 app.use(cors({
   origin: '*',
   methods: ['GET', 'POST', 'PUT', 'DELETE'],
   allowedHeaders: ['Content-Type', 'Authorization']
 }));
+// 2. Explicit preflight handling
+app.options('*', cors());
+// Middleware
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+// Rate limiting
+app.use(securityMiddleware);
+
 
 
 

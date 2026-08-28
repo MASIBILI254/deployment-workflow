@@ -9,7 +9,6 @@ export const generateToken = (user) => {
     role: user.role,
     organizationId: user.organizationId,
   };
-  console.log(" user payload",payload);
   const token = jwt.sign(
      payload,
     process.env.JWT_SECRET,

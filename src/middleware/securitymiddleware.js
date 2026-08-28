@@ -4,6 +4,11 @@ import { slidingWindow } from '@arcjet/node';
 
 export const securityMiddleware = async (req, res, next) => {
   try {
+    // Allow CORS preflight requests through
+    if (req.method === 'OPTIONS') {
+      return next();
+    }
+
     const role = req.user?.role || 'guest';
 
     let limit;
@@ -12,10 +17,13 @@ export const securityMiddleware = async (req, res, next) => {
       case 'admin':
         limit = 20;
         break;
+
       case 'user':
         limit = 10;
         break;
+
       case 'guest':
+      default:
         limit = 5;
         break;
     }
@@ -38,28 +46,24 @@ export const securityMiddleware = async (req, res, next) => {
         path: req.path,
       });
 
-      return res
-        .status(403)
-        .json({
-          error: 'Forbidden',
-          message: 'Automated requests are not allowed',
-        });
+      return res.status(403).json({
+        error: 'Forbidden',
+        message: 'Automated requests are not allowed',
+      });
     }
 
     if (decision.isDenied() && decision.reason.isShield()) {
-      logger.warn('Shield Blocked request', {
+      logger.warn('Shield blocked request', {
         ip: req.ip,
         userAgent: req.get('User-Agent'),
         path: req.path,
         method: req.method,
       });
 
-      return res
-        .status(403)
-        .json({
-          error: 'Forbidden',
-          message: 'Request blocked by security policy',
-        });
+      return res.status(403).json({
+        error: 'Forbidden',
+        message: 'Request blocked by security policy',
+      });
     }
 
     if (decision.isDenied() && decision.reason.isRateLimit()) {
@@ -69,19 +73,19 @@ export const securityMiddleware = async (req, res, next) => {
         path: req.path,
       });
 
-      return res
-        .status(403)
-        .json({ error: 'Forbidden', message: 'Too many requests' });
+      return res.status(403).json({
+        error: 'Forbidden',
+        message: 'Too many requests',
+      });
     }
 
     next();
   } catch (e) {
     console.error('Arcjet middleware error:', e);
-    res
-      .status(500)
-      .json({
-        errro: 'Internal server error',
-        message: 'Something went wrong with security middleware',
-      });
+
+    return res.status(500).json({
+      error: 'Internal server error',
+      message: 'Something went wrong with security middleware',
+    });
   }
 };
