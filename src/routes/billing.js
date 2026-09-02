@@ -18,6 +18,7 @@ import {
 import {
   getCreditAllowanceFromPlan,
   grantCredits,
+  processQueuePassPurchase,
 } from "../services/financialService.js";
 
 const router = express.Router();  
