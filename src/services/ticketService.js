@@ -6,6 +6,8 @@ import {
   getServiceCreditCost,
   debitCredits,
   recordTransaction,
+  getQueuePassTier,
+  canBookQueuePass,
 } from "./financialService.js";
 
 export const bookTicket = async ({
@@ -13,6 +15,8 @@ export const bookTicket = async ({
   customerName,
   serviceId,
   priority = "standard",
+  passTier,
+  channel = "mobile",
   branchId,
   useCredits = true,
 }) => {
@@ -22,6 +26,17 @@ export const bookTicket = async ({
         success: false,
         status: 400,
         error: "serviceId and branchId are required",
+      };
+    }
+
+    const normalizedTier = getQueuePassTier(passTier || priority || "free");
+    const normalizedChannel = String(channel || "mobile").trim().toLowerCase();
+
+    if (!canBookQueuePass({ name: normalizedTier.label }, normalizedChannel)) {
+      return {
+        success: false,
+        status: 403,
+        error: "Free Pass is only bookable from the kiosk channel",
       };
     }
 
@@ -95,12 +110,12 @@ export const bookTicket = async ({
     // Credit cost
     const creditCostResult = await getServiceCreditCost(
       branch.organization_id,
-      priority,
+      normalizedTier.key,
     );
 
     const ticketCost = creditCostResult.success
       ? creditCostResult.data.creditCost
-      : 1;
+      : normalizedTier.credits;
 
     // Generate ticket
     const ticketId = generateId("tkt");
@@ -112,7 +127,9 @@ export const bookTicket = async ({
       ticket_number: ticketNumber,
       customer_name: customerName,
       service,
-      priority,
+      priority: normalizedTier.key,
+      pass_tier: normalizedTier.key,
+      channel: normalizedChannel,
       status: "waiting",
       branch_id: branchId,
       organization_id: branch.organization_id,
@@ -123,12 +140,14 @@ export const bookTicket = async ({
     });
 
     if (createError) {
+      console.error("Error creating ticket:", createError);
       return {
         success: false,
         status: 500,
         error: "Failed to create ticket",
       };
     }
+    
 
     // Debit wallet
     if (useCredits && ticketCost > 0) {
@@ -160,7 +179,9 @@ export const bookTicket = async ({
         metadata: {
           serviceId,
           branchId,
-          priority,
+          priority: normalizedTier.key,
+          passTier: normalizedTier.key,
+          channel: normalizedChannel,
           balanceBefore: creditResult.previousBalance,
           balanceAfter: creditResult.balance,
         },
@@ -186,7 +207,7 @@ export const bookTicket = async ({
       userId,
       queueId: branchId,
       ticketId,
-      priority,
+      priority: normalizedTier.key,
       timestamp: new Date().toISOString(),
     });
 

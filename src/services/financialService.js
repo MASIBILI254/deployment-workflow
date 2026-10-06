@@ -202,26 +202,107 @@ export const getCreditAllowanceFromPlan = (plan) => {
   return Number.isFinite(parsed) ? parsed : 0;
 };
 
-export const getTicketCreditCost = (service) => {
-  const ticketType = String(
-    service?.ticketType ??
-      service?.ticket_type ??
-      service?.type ??
-      service?.priority ??
-      "regular",
-  )
-    .trim()
-    .toLowerCase();
+export const QUEUE_PASS_TIERS = [
+  { key: "free", label: "Free Pass", credits: 0, rank: 1 },
+  { key: "quick", label: "Quick Pass", credits: 1, rank: 2 },
+  { key: "easy", label: "Easy Pass", credits: 3, rank: 3 },
+  { key: "smart", label: "Smart Pass", credits: 5, rank: 4 },
+  { key: "premium", label: "Premium Pass", credits: 10, rank: 5 },
+];
 
-  const creditMap = {
-    regular: 1,
-    normal: 1,
-    standard: 1,
-    vip: 2,
-    vvip: 3,
+export const getQueuePassTier = (value) => {
+  if (value === null || value === undefined) {
+    return { key: "free", label: "Free Pass", credits: 0, rank: 1 };
+  }
+
+  if (typeof value === "number") {
+    const match = QUEUE_PASS_TIERS.find((tier) => tier.credits === value);
+    return match
+      ? { key: match.key, label: match.label, credits: match.credits, rank: match.rank }
+      : { key: "free", label: "Free Pass", credits: 0, rank: 1 };
+  }
+
+  const normalized = String(value)
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "");
+
+  const aliasMap = {
+    free: "free",
+    freepass: "free",
+    quick: "quick",
+    quickpass: "quick",
+    easy: "easy",
+    easypass: "easy",
+    smart: "smart",
+    smartpass: "smart",
+    premium: "premium",
+    premiumpass: "premium",
+    normal: "free",
+    regular: "free",
+    standard: "free",
+    vip: "smart",
+    vvip: "premium",
   };
 
-  return creditMap[ticketType] ?? 1;
+  const key = aliasMap[normalized] || normalized;
+  const match = QUEUE_PASS_TIERS.find((tier) => tier.key === key);
+
+  if (match) {
+    return {
+      key: match.key,
+      label: match.label,
+      credits: match.credits,
+      rank: match.rank,
+    };
+  }
+
+  const passMatch = QUEUE_PASS_TIERS.find(
+    (tier) =>
+      String(tier.label).toLowerCase().replace(/[^a-z0-9]+/g, "") === normalized,
+  );
+
+  return passMatch
+    ? {
+        key: passMatch.key,
+        label: passMatch.label,
+        credits: passMatch.credits,
+        rank: passMatch.rank,
+      }
+    : { key: "free", label: "Free Pass", credits: 0, rank: 1 };
+};
+
+export const getQueuePriorityRank = (value) => {
+  return getQueuePassTier(value).rank;
+};
+
+export const canBookQueuePass = (pass, channel) => {
+  const channelName = String(channel || "").trim().toLowerCase();
+  const tier = getQueuePassTier(pass?.name || pass?.label || pass?.key || pass);
+
+  if (tier.key === "free" && channelName !== "kiosk") {
+    return false;
+  }
+
+  return true;
+};
+
+export const getTicketCreditCost = (service) => {
+  if (service && Number.isFinite(Number(service.price))) {
+    return Number(service.price);
+  }
+
+  if (service && service.priority) {
+    const tier = getQueuePassTier(service.priority);
+    return tier.credits;
+  }
+
+  if (service && service.ticketType) {
+    const tier = getQueuePassTier(service.ticketType);
+    return tier.credits;
+  }
+
+  return 100;
 };
 
 export const getCreditBalance = async (userId) => {
@@ -934,11 +1015,16 @@ export const getServiceCreditCost = async (
 
     // Fallback to hardcoded defaults
     const defaultCreditMap = {
+      free: 0,
       standard: 1,
       regular: 1,
       normal: 1,
-      vip: 3,
-      vvip: 5,
+      quick: 1,
+      easy: 3,
+      smart: 5,
+      premium: 10,
+      vip: 5,
+      vvip: 10,
     };
 
     const creditCost = defaultCreditMap[normalizedType] || 1;

@@ -7,6 +7,7 @@ import {
   processQueuePassPurchase,
   getQueuePassPurchaseHistory,
   getServiceCreditCost,
+  QUEUE_PASS_TIERS,
 } from "../services/financialService.js";
 import {
   initializePayment,
@@ -190,7 +191,8 @@ router.post("/initiate-purchase", authenticateToken, async (req, res) => {
   }
 });
 
- //POST /passes/admin/create - Create new QueuePass
+
+
 router.post(
   "/admin/create",
   authenticateToken,
@@ -213,6 +215,34 @@ router.post(
         });
       }
 
+      const normalizedName = String(name).trim();
+      const validTier = QUEUE_PASS_TIERS.find(
+        (tier) => tier.label === normalizedName
+      );
+
+      if (!validTier) {
+        return res.status(400).json({
+          error:
+            "Invalid QueuePass tier. Allowed tiers: Free Pass, Quick Pass, Easy Pass, Smart Pass, Premium Pass",
+        });
+      }
+
+      const expectedCredits = validTier.credits;
+      const numericCredits = Number(credits);
+      const numericBonus = Number(bonusCredits);
+
+      if (!Number.isFinite(numericCredits) || numericCredits !== expectedCredits) {
+        return res.status(400).json({
+          error: `Credits for ${normalizedName} must be ${expectedCredits}`,
+        });
+      }
+
+      if (!Number.isFinite(numericBonus) || numericBonus < 0) {
+        return res.status(400).json({
+          error: "bonusCredits must be a non-negative number",
+        });
+      }
+
       const passId = generateId("pass");
 
       const { data: pass, error } = await supabase
@@ -220,12 +250,12 @@ router.post(
         .insert([
           {
             id: passId,
-            name,
-            description,
+            name: normalizedName,
+            description: description || "",
             price: Number(price),
             currency: "NGN",
-            credits_granted: Number(credits),
-            bonus_credits: Number(bonusCredits),
+            credits_granted: numericCredits,
+            bonus_credits: numericBonus,
             is_popular: isPopular,
             organization_id: organizationId,
             is_active: true,
@@ -244,8 +274,9 @@ router.post(
       console.error("Create pass error:", error);
       return res.status(500).json({ error: "Failed to create pass" });
     }
-  },
+  }
 );
+
 
 /**
  * PUT /passes/admin/:passId - Update QueuePass

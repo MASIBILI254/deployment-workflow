@@ -76,6 +76,17 @@ CREATE INDEX IF NOT EXISTS idx_queue_pass_purchases_ref ON queue_pass_purchases(
 
 INSERT INTO queue_passes (id, name, description, price, credits_granted, bonus_credits, display_order, is_popular, is_active) VALUES
 (
+  'pass_free',
+  'Free Pass',
+  'No-cost queue access available only from the kiosk',
+  0,
+  0,
+  0,
+  0,
+  false,
+  true
+),
+(
   'pass_quick',
   'Quick Pass',
   'Get started with queue management',
@@ -103,9 +114,9 @@ INSERT INTO queue_passes (id, name, description, price, credits_granted, bonus_c
   'Popular choice with bonus credits',
   500,
   5,
-  1,
+  0,
   3,
-  true,  -- Mark as "Most Popular"
+  true,
   true
 ),
 (
@@ -114,7 +125,7 @@ INSERT INTO queue_passes (id, name, description, price, credits_granted, bonus_c
   'Maximum priority and benefits',
   1000,
   10,
-  2,
+  0,
   4,
   false,
   true
@@ -128,39 +139,65 @@ INSERT INTO queue_passes (id, name, description, price, credits_granted, bonus_c
 -- Insert default config for standard organization (if exists)
 INSERT INTO service_credit_config (id, organization_id, service_type, credit_cost, is_active) 
 SELECT 
-  CONCAT('config_', org.id, '_standard'),
+  CONCAT('config_', org.id, '_free'),
   org.id,
-  'standard',
+  'free',
+  0,
+  true
+FROM organizations org
+WHERE NOT EXISTS (
+  SELECT 1 FROM service_credit_config scc WHERE scc.organization_id = org.id AND scc.service_type = 'free'
+)
+ON CONFLICT DO NOTHING;
+
+INSERT INTO service_credit_config (id, organization_id, service_type, credit_cost, is_active) 
+SELECT 
+  CONCAT('config_', org.id, '_quick'),
+  org.id,
+  'quick',
   1,
   true
 FROM organizations org
 WHERE NOT EXISTS (
-  SELECT 1 FROM service_credit_config scc WHERE scc.organization_id = org.id AND scc.service_type = 'standard'
+  SELECT 1 FROM service_credit_config scc WHERE scc.organization_id = org.id AND scc.service_type = 'quick'
 )
 ON CONFLICT DO NOTHING;
 
 INSERT INTO service_credit_config (id, organization_id, service_type, credit_cost, is_active) 
 SELECT 
-  CONCAT('config_', org.id, '_vip'),
+  CONCAT('config_', org.id, '_easy'),
   org.id,
-  'vip',
+  'easy',
   3,
   true
 FROM organizations org
 WHERE NOT EXISTS (
-  SELECT 1 FROM service_credit_config scc WHERE scc.organization_id = org.id AND scc.service_type = 'vip'
+  SELECT 1 FROM service_credit_config scc WHERE scc.organization_id = org.id AND scc.service_type = 'easy'
 )
 ON CONFLICT DO NOTHING;
 
 INSERT INTO service_credit_config (id, organization_id, service_type, credit_cost, is_active) 
 SELECT 
-  CONCAT('config_', org.id, '_vvip'),
+  CONCAT('config_', org.id, '_smart'),
   org.id,
-  'vvip',
+  'smart',
   5,
   true
 FROM organizations org
 WHERE NOT EXISTS (
-  SELECT 1 FROM service_credit_config scc WHERE scc.organization_id = org.id AND scc.service_type = 'vvip'
+  SELECT 1 FROM service_credit_config scc WHERE scc.organization_id = org.id AND scc.service_type = 'smart'
+)
+ON CONFLICT DO NOTHING;
+
+INSERT INTO service_credit_config (id, organization_id, service_type, credit_cost, is_active) 
+SELECT 
+  CONCAT('config_', org.id, '_premium'),
+  org.id,
+  'premium',
+  10,
+  true
+FROM organizations org
+WHERE NOT EXISTS (
+  SELECT 1 FROM service_credit_config scc WHERE scc.organization_id = org.id AND scc.service_type = 'premium'
 )
 ON CONFLICT DO NOTHING;

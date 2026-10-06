@@ -99,6 +99,24 @@ export const processPriorityWithEngine = async ({
   }
 };
 
+const normalizeQueuePriority = (priority) => {
+  const key = String(priority || 'free').trim().toLowerCase();
+  const rankMap = {
+    free: 'free',
+    normal: 'free',
+    regular: 'free',
+    standard: 'free',
+    quick: 'quick',
+    easy: 'easy',
+    smart: 'smart',
+    premium: 'premium',
+    vip: 'smart',
+    vvip: 'premium',
+  };
+
+  return rankMap[key] || 'free';
+};
+
 const getQueueSnapshot = async (queueId) => {
   try {
     const { data, error } = await supabase
@@ -116,7 +134,7 @@ const getQueueSnapshot = async (queueId) => {
     return (data || []).map((ticket) => ({
       ticket_id: ticket.id,
       position: ticket.position || 0,
-      priority: ticket.priority || 'normal',
+      priority: normalizeQueuePriority(ticket.priority),
     }));
   } catch (error) {
     console.error('Queue snapshot query error:', error);
@@ -193,10 +211,21 @@ export const rebalanceLocalQueue = async (queueId) => {
       return { success: true, data: [] };
     }
 
-    const priorityRank = { VVIP: 3, VIP: 2, normal: 1 };
+    const priorityRank = {
+      premium: 5,
+      smart: 4,
+      easy: 3,
+      quick: 2,
+      free: 1,
+      vvip: 5,
+      vip: 4,
+      normal: 1,
+      standard: 1,
+      regular: 1,
+    };
     const sorted = [...tickets].sort((a, b) => {
-      const rankA = priorityRank[a.priority] || 1;
-      const rankB = priorityRank[b.priority] || 1;
+      const rankA = priorityRank[normalizeQueuePriority(a.priority)] || 1;
+      const rankB = priorityRank[normalizeQueuePriority(b.priority)] || 1;
       if (rankA !== rankB) return rankB - rankA;
       return (a.position || 0) - (b.position || 0);
     });
@@ -243,13 +272,14 @@ export const joinQueueWithEngine = async ({
 }) => {
   try {
     const queueSnapshot = await getQueueSnapshot(queueId);
+    const normalizedPriority = normalizeQueuePriority(priority);
     const requestPayload = {
       action: 'JOIN_QUEUE',
       data: {
         user_id: userId,
         queue_id: queueId,
         ticket_id: ticketId,
-        priority,
+        priority: normalizedPriority,
         queue_snapshot: queueSnapshot,
         timestamp: timestamp || new Date().toISOString(),
       },

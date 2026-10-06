@@ -102,13 +102,15 @@ router.get('/live/:branchId', authenticateToken,async (req, res) => {
 router.post('/book', authenticateToken, async (req, res) => {
   try {
     const userId = req.user.id;
-    const { customerName, service, priority = 'normal', branchId, useCredits = true } = req.body;
+    const { customerName, service, priority = 'normal', passTier, channel, branchId, useCredits = true } = req.body;
 
     const result = await bookTicket({
       userId,
       customerName,
       service,
       priority,
+      passTier,
+      channel,
       branchId,
       useCredits,
     });

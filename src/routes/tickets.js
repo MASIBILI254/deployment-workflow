@@ -58,12 +58,14 @@ router.post('/add-ticket', authenticateToken, async (req, res) => {
   try {
     const userId = req.user.id;
     const name = req.user.name;
-    const { customerName, serviceId, priority = 'normal', branchId, useCredits = true } = req.body;
+    const { customerName, serviceId, priority = 'normal', passTier, channel, branchId, useCredits = true } = req.body;
     const result = await bookTicket({
       userId,
       customerName:name,
       serviceId,
       priority,
+      passTier,
+      channel,
       branchId,
       useCredits,
     });
