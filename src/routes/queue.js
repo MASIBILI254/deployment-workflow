@@ -87,7 +87,7 @@ function calculateAverageWaitTime(tickets) {
   return Math.round(totalWait / waitingTickets.length);
 }
 //get live queue status for a branch
-router.get('/live/:branchId', authenticateToken,async (req, res) => {
+router.get('/live/:branchId', async (req, res) => {
   const { branchId } = req.params;
   const { data: tickets, error } = await getLiveQueue(branchId);
 
