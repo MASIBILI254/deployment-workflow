@@ -48,6 +48,7 @@ The app will automatically initialize Sentry and report captured exceptions from
 2. Go to SQL Editor
 3. Run the schema from `scripts/schema.sql`
 4. (Optional) Run the seed data from `scripts/seed.sql`
+5. In Supabase Storage, create a public bucket named `profile-pictures` for user avatars.
 
 ### 5. Running the Server
 
@@ -72,6 +73,7 @@ Server will run on http://localhost:5000
 
 ### Users
 - `GET /api/users/me` - Get current user
+- `POST /api/users/me/avatar` - Upload the authenticated user's avatar (multipart form field `avatar`; JPEG, PNG, or WebP, up to 5 MB). Saves the public URL to `users.avatar` and returns the URL as a JSON string.
 - `GET /api/users/:id` - Get user by ID
 - `PUT /api/users/:id` - Update user profile
 
