@@ -4,7 +4,8 @@ import { authenticateToken, authorize } from '../middleware/auth.js';
 import { generateId, hashPassword } from '../utils/auth.js';
 import { genertePassword } from '../utils/generatePassword.js';
 import { sendEmail } from '../services/emailService.js';
-import { getStaff, getStaffById, createStaff, 
+import {
+  getStaff, getStaffById, createStaff,
   updateStaff,
   getStaffByEmail,
   getStaffByOrganizationId,
@@ -21,7 +22,7 @@ router.get('/', authenticateToken, async (req, res) => {
   const { organizationId, branchId, status } = req.query;
 
   const filters = {};
-  
+
   if (organizationId) {
     filters.organizationId = organizationId;
   } else if (req.user.role !== 'super_admin') {
@@ -99,7 +100,7 @@ router.post('/add', authenticateToken, authorize('super_admin', 'org_admin'), as
     }
 
     // 2. Send email AFTER saving
-    const emailSent = await sendEmail(email, name,plainPassword,null, { loginLink });
+    const emailSent = await sendEmail(email, name, plainPassword, null, { loginLink });
 
     if (!emailSent) {
       // Optional: still return success but warn
@@ -152,7 +153,7 @@ router.put('/:id', authenticateToken, authorize('super_admin', 'org_admin'), asy
 // get staff by organization id
 router.get('/organization/:orgId', authenticateToken, authorize('org_admin'), async (req, res) => {
   const { orgId } = req.params;
-  if (req.user.organizationId!== orgId) {
+  if (req.user.organizationId !== orgId) {
     return res.status(403).json({ error: 'Unauthorized' });
   }
   const { data: staff, error } = await getStaffByOrganizationId(orgId);
@@ -165,70 +166,41 @@ router.get('/organization/:orgId', authenticateToken, authorize('org_admin'), as
   res.json(staffWithoutPassword);
 });
 
-// Forgot Password - Send reset link to email
-router.post('/forgot-password', async (req, res) => {
-  const { email } = req.body;
 
-  if (!email) {
-    return res.status(400).json({ error: 'Email is required' });
-  }
-
-  try {
-    // Check if staff exists
-    const { data: staff, error } = await getStaffByEmail(email);
-
-    if (error || !staff) {
-      return res.json({ message: 'If the email exists, a reset link will be sent' });
-    }
-    const resetToken = generateId('rst') + Date.now();
-    
-    const resetLink = `${process.env.BACKEND_URL}/staff/reset-password`;
-
-    const emailSent = await sendEmail(
-      email,
-      staff.name,
-      null,
-      'password_reset',
-      { resetLink }
-    );
-
-    if (!emailSent) {
-      return res.status(500).json({ error: 'Failed to send reset email' });
-    }
-
-    res.json({ message: 'If the email exists, a reset link will be sent' });
-  } catch (error) {
-    res.status(500).json({ error: 'Failed to process forgot password request' });
-  }
-});
 
 // Reset Password - Using token from email
 router.post('/reset-password', async (req, res) => {
-  const { email, newPassword } = req.body;
-
-  if (!email || !newPassword) {
-    return res.status(400).json({ error: 'Email and new password are required' });
-  }
-
-  try {
+  const { email} = req.body;
+//check if email exists in the database
+try {
     const { data: staff, error } = await getUserBYEmail(email);
 
     if (error || !staff) {
       return res.status(404).json({ error: 'User not found' });
     }
-    const hashedPassword = await bycrpt.hash(newPassword, 10);
-
-    // Update the password and set reset_password to true
-    const { data: updatedStaff, error: updateError } = await updateUser(staff.id, {
-      password_hash: hashedPassword,
-      reset_password: true,
-    });
-
+    //send 6 digit otp to email
+    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    //make the otp expire in 10 minutes
+    const otpExpiry = new Date(Date.now() + 5 * 60 * 1000).toISOString();
+    //store the otp and expiry in the database
+    const otpData = {
+      otp: otp,
+      expiry: otpExpiry
+    };
+    const { data: updatedUser, error: updateError } = await updateUser(staff.id, otpData);
     if (updateError) {
-      console.error('Error resetting password:', updateError);
-      return res.status(500).json({ error: 'Failed to reset password' });
+      console.error('Error storing OTP:', updateError);
+      return res.status(500).json({ error: 'Failed to store OTP' });
     }
-    res.json({ message: 'Password reset successfully', updatedStaff });
+
+    const emailSent = await sendEmail(
+      email,
+      staff.name,
+      null,
+      'otp',
+      { otp }
+    );
+    return res.json({ message: 'OTP sent to email', emailSent,updatedUser });
   } catch (error) {
     res.status(500).json({ error: 'Failed to reset password' });
   }
@@ -236,10 +208,14 @@ router.post('/reset-password', async (req, res) => {
 
 // Change Password - For logged in staff
 router.post('/change-password', authenticateToken, async (req, res) => {
-  const { currentPassword, newPassword } = req.body;
+  const { currentPassword, newPassword, confirmPassword } = req.body;
 
-  if (!currentPassword || !newPassword) {
-    return res.status(400).json({ error: 'Current password and new password are required' });
+  if (!currentPassword || !newPassword || !confirmPassword) {
+    return res.status(400).json({ error: 'All password fields are required' });
+  }
+
+  if (newPassword !== confirmPassword) {
+    return res.status(400).json({ error: 'New password and confirm password do not match' });
   }
 
   try {
@@ -272,6 +248,7 @@ router.post('/change-password', authenticateToken, async (req, res) => {
 
     res.json({ message: 'Password changed successfully', updatedStaff });
   } catch (error) {
+    console.error('Error changing password:', error);
     res.status(500).json({ error: 'Failed to change password' });
   }
 });
@@ -297,7 +274,7 @@ router.get('/staff-branch/:userId', authenticateToken, async (req, res) => {
 
   try {
     const { data, error } = await getStaffBranch(userId);
-console.log('Staff branch details:', data);
+    console.log('Staff branch details:', data);
 
     if (error) {
       return res.status(500).json({ error: 'Failed to fetch staff branch details' });
@@ -306,7 +283,7 @@ console.log('Staff branch details:', data);
 
     res.json(data);
   } catch (error) {
-       console.log('Error fetching staff branch details:', error);
+    console.log('Error fetching staff branch details:', error);
     res.status(500).json({ error: 'Failed to fetch staff branch details' });
   }
 });

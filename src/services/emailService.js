@@ -19,6 +19,16 @@ export const sendEmail = async (email, name, password, type = 'welcome', extras 
           <p>Best regards,<br>The Qatalyst Team</p>
         `;
         break;
+      case 'otp':
+        subject = "Your OTP for Qatalyst";
+        htmlContent = `
+          <h3>One-Time Password (OTP)</h3>
+          <p>Hello ${name},</p>
+          <p>Your OTP for Qatalyst is: <strong>${extras.otp}</strong></p>
+          <p>This OTP is valid for 10 minutes. Please do not share it with anyone.</p>
+          <p>Best regards,<br>The Qatalyst Team</p>
+        `;
+        break;
       default:
         subject = "Welcome to Qatalyst!";
         htmlContent = `
@@ -51,3 +61,4 @@ export const sendEmail = async (email, name, password, type = 'welcome', extras 
     throw error;
   }
 };
+
