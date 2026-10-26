@@ -34,6 +34,13 @@ export const createUser = async (userData) => {
     .single();
   return { data, error };
 };
+export async function getUserByResetTokenHash(tokenHash) {
+  return await supabase
+    .from("users")
+    .select("id, reset_token_expiry")
+    .eq("reset_token_hash", tokenHash)
+    .maybeSingle();
+}
 
 export const updateUser = async (id, updates) => {
   const { data, error } = await supabase
