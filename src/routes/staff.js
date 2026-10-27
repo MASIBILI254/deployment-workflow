@@ -13,6 +13,7 @@ import {
   getStaffByBranchId,
   getStaffBranch,
   getUserBYEmail,
+  getUserById,
   updateUser,
   getUserByResetTokenHash
 } from '../utils/database.js';
@@ -202,7 +203,7 @@ try {
       'otp',
       { otp }
     );
-    return res.json({ message: 'OTP sent to email', emailSent,updatedUser });
+    return res.json({ message: 'OTP sent to email'});
   } catch (error) {
     res.status(500).json({ error: 'Failed to reset password' });
   }
@@ -307,7 +308,6 @@ router.post("/verify-otp", async (req, res) => {
 
 router.post("/reset-password", async (req, res) => {
   const { resetToken, newPassword } = req.body;
-
   try {
     if (!resetToken || !newPassword) {
       return res.status(400).json({
@@ -322,6 +322,7 @@ router.post("/reset-password", async (req, res) => {
         error: "Password must be at least 12 characters and at most 72 UTF-8 bytes",
       });
     }
+    
 
     // Hash the submitted token to find its database record
     const tokenHash = crypto
