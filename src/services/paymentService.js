@@ -45,7 +45,7 @@ export const initializePayment = async ({
       tx_ref: txRef,
       amount: amount.toString(),
       currency: currency,
-      payment_options: 'card, mobilemoney, banktransfer, ussd',
+      payment_options: 'card, mpesa, banktransfer, ussd',
       redirect_url: callbackUrl || `${process.env.FRONTEND_URL || 'http://localhost:5173'}/payment-callback`,
       customer: {
         email,
@@ -60,15 +60,27 @@ export const initializePayment = async ({
     };
 
     const response = await fetch(`${flutterwaveConfig.baseUrl}/payments`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...getFlutterwaveAuth(),
-      },
-      body: JSON.stringify(payload),
-    });
+  method: 'POST',
+  headers: {
+    'Content-Type': 'application/json',
+    ...getFlutterwaveAuth(),
+  },
+  body: JSON.stringify(payload),
+});
 
-    const data = await response.json();
+const data = await response.json();
+
+console.log("========== FLUTTERWAVE DEBUG ==========");
+console.log("HTTP Status:", response.status);
+console.log("Request Payload:", JSON.stringify(payload, null, 2));
+console.log("Flutterwave Response:", JSON.stringify(data, null, 2));
+console.log("=======================================");
+
+if (!response.ok || data.status !== 'success') {
+  throw new Error(data.message || 'Payment initialization failed');
+}
+
+   
 
     // Check for specific Flutterwave errors
     if (response.status === 401) {
