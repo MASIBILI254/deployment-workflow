@@ -45,6 +45,7 @@ export const initializePayment = async ({
       tx_ref: txRef,
       amount: amount.toString(),
       currency: currency,
+      payment_options: 'card, mobilemoney, banktransfer, ussd',
       redirect_url: callbackUrl || `${process.env.FRONTEND_URL || 'http://localhost:5173'}/payment-callback`,
       customer: {
         email,
