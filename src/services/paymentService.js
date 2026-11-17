@@ -69,13 +69,6 @@ export const initializePayment = async ({
 });
 
 const data = await response.json();
-
-console.log("========== FLUTTERWAVE DEBUG ==========");
-console.log("HTTP Status:", response.status);
-console.log("Request Payload:", JSON.stringify(payload, null, 2));
-console.log("Flutterwave Response:", JSON.stringify(data, null, 2));
-console.log("=======================================");
-
 if (!response.ok || data.status !== 'success') {
   throw new Error(data.message || 'Payment initialization failed');
 }
@@ -184,45 +177,56 @@ export const verifyPayment = async (transactionId) => {
 /**
  * Verify payment by reference
  */
+
 export const verifyPaymentByRef = async (txRef) => {
   try {
-    console.log("Searching payment with tx_ref:", txRef);
-    const response = await fetch(
-      `${flutterwaveConfig.baseUrl}/transactions/verify_by_reference?tx_ref=${txRef}`,
-      {
-        method: 'GET',
-        headers: getFlutterwaveAuth(),
-      }
+    const url = new URL(
+      `${flutterwaveConfig.baseUrl}/transactions/verify_by_reference`
     );
 
-    const data = await response.json();
-    
+    url.searchParams.set("tx_ref", txRef);
 
-    if (data.status === 'success') {
-      const transaction = data.data;
+    const response = await fetch(url.toString(), {
+      method: "GET",
+      headers: getFlutterwaveAuth(),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok || data.status !== "success") {
       return {
-        success: true,
-        data: {
-          txRef: transaction.tx_ref,
-          amount: parseFloat(transaction.amount),
-          currency: transaction.currency,
-          status: transaction.status,
-          flwRef: transaction.flw_ref,
-          customer: transaction.customer,
-          meta: transaction.meta,
-        },
+        success: false,
+        error: data.message || "Flutterwave verification failed",
+        details: data,
       };
-    } else {
-      console.error('Flutterwave payment verification failed:', data);
-      throw new Error(data.message || 'Payment verification failed');
     }
+
+    const transaction = data.data;
+
+    return {
+      success: true,
+      data: {
+        txRef: transaction.tx_ref,
+        amount: Number(transaction.amount),
+        currency: transaction.currency,
+        status: transaction.status,
+        flwRef: transaction.flw_ref,
+        customer: transaction.customer,
+        meta: transaction.meta,
+        id: transaction.id,
+      },
+    };
+
   } catch (error) {
+    console.error("Verification exception:", error);
+
     return {
       success: false,
-      error: error.message || 'Failed to verify payment',
+      error: error.message || "Failed to verify payment",
     };
   }
 };
+
 
 /**
  * Create payment record in database

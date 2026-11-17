@@ -418,7 +418,6 @@ router.post("/verify-payment", authenticateToken, async (req, res) => {
 
     // Get payment record
     const paymentRecord = await getPaymentByRef(txRef);
-    console.log("Payment record:", paymentRecord);
     if (!paymentRecord.success || !paymentRecord.data) {
       return res.status(404).json({
         error: "Payment record not found",
