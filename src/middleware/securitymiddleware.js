@@ -15,16 +15,16 @@ export const securityMiddleware = async (req, res, next) => {
 
     switch (role) {
       case 'admin':
-        limit = 20;
+        limit = 100;
         break;
 
       case 'user':
-        limit = 10;
+        limit = 100;
         break;
 
       case 'guest':
       default:
-        limit = 5;
+        limit = 50;
         break;
     }
 

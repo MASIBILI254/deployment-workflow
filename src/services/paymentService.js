@@ -115,7 +115,6 @@ if (!response.ok || data.status !== 'success') {
         },
       };
     } else {
-      console.error('Flutterwave payment initialization failed:', data);
       throw new Error(data.message || 'Failed to initialize payment');
     }
   } catch (error) {

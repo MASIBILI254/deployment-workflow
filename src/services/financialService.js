@@ -976,11 +976,9 @@ export const getQueuePassCatalogue = async (organizationId = null) => {
       return { success: true, data: data || [] };
     }
   } catch (error) {
-    console.error("Get queue pass catalogue error:", error);
     return { success: false, error: error.message };
   }
 };
-
 /**
  * Get service credit cost based on organization configuration
  * Falls back to hardcoded defaults if no config exists

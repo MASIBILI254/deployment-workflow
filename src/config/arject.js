@@ -21,7 +21,7 @@ const aj = arcjet({
     slidingWindow({
       mode: isProduction ? 'LIVE' : 'DRY_RUN',
       interval: '2s',
-      max: 5,
+      max: 20,
     }),
   ],
 });
