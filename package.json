@@ -19,7 +19,8 @@
     "start": "node src/index.js",
     "dev": "nodemon src/index.js",
     "test": "node --test",
-    "migrate": "node scripts/migrate.js"
+    "migrate": "node scripts/migrate.js",
+    "build": "node --check src/index.js"
   },
   "keywords": [],
   "author": "",
