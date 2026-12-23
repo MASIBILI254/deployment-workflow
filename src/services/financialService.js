@@ -898,7 +898,7 @@ export const recordServicePayment = async ({
     return { success: false, error: error.message };
   }
 };
-
+ 
 /**
  * Get service payment history for organization
  */
